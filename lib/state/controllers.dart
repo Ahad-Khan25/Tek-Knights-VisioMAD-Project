@@ -78,6 +78,74 @@ class AuthController extends ChangeNotifier {
   bool get isAdmin => user?.isAdmin ?? false;
   bool get isVisitor => user?.id.startsWith('visitor-') ?? false;
 
+  /// Strict email validator usable both in FormField `validator:` and in auth methods.
+  /// Returns `null` if valid, or a clear user-facing error message if invalid.
+  static String? validateEmail(String? rawEmail) {
+    if (rawEmail == null || rawEmail.trim().isEmpty) {
+      return 'Please enter your email address';
+    }
+    final email = rawEmail.trim();
+    if (email.contains(' ')) {
+      return 'Email address cannot contain spaces';
+    }
+    if (email.length > 254) {
+      return 'Email address is too long (maximum 254 characters)';
+    }
+
+    final parts = email.split('@');
+    if (parts.length != 2) {
+      return 'Please enter a valid email address (must contain a single @)';
+    }
+
+    final local = parts[0];
+    final domain = parts[1];
+
+    if (local.isEmpty || local.length > 64) {
+      return 'Invalid email username before @';
+    }
+    if (local.startsWith('.') || local.endsWith('.') || local.contains('..')) {
+      return 'Email username cannot start/end with a dot or have consecutive dots';
+    }
+    final localRegex = RegExp(r"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+$");
+    if (!localRegex.hasMatch(local)) {
+      return 'Email contains invalid characters before @';
+    }
+
+    if (domain.isEmpty ||
+        domain.startsWith('.') ||
+        domain.endsWith('.') ||
+        domain.contains('..') ||
+        !domain.contains('.')) {
+      return 'Please enter a valid email domain (e.g. university.edu.pk or gmail.com)';
+    }
+
+    final domainLabels = domain.split('.');
+    if (domainLabels.length < 2) {
+      return 'Please enter a complete email domain with an extension (e.g. .com or .edu.pk)';
+    }
+
+    final labelRegex = RegExp(r'^[a-zA-Z0-9-]+$');
+    for (final label in domainLabels) {
+      if (label.isEmpty ||
+          label.length > 63 ||
+          label.startsWith('-') ||
+          label.endsWith('-') ||
+          !labelRegex.hasMatch(label)) {
+        return 'Invalid domain name in email address';
+      }
+    }
+
+    final tld = domainLabels.last;
+    if (tld.length < 2 || !RegExp(r'^[a-zA-Z]{2,}$').hasMatch(tld)) {
+      return 'Email domain extension must be at least 2 letters (e.g. .com, .org, .pk)';
+    }
+
+    return null;
+  }
+
+  /// Convenience boolean check for email validity.
+  static bool isValidEmail(String? rawEmail) => validateEmail(rawEmail) == null;
+
   /// Active university ID: for admins, strictly locked to their assigned university!
   String get currentUniversityId =>
       isAdmin ? (user?.universityId ?? _selectedUniversityId) : (user?.universityId ?? _selectedUniversityId);
@@ -269,8 +337,9 @@ class AuthController extends ChangeNotifier {
     final cleanName = name.trim();
     final cleanEmail = email.trim();
     if (cleanName.isEmpty) return 'Please enter your full name';
-    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
-      return 'Please enter a valid email address';
+    final emailErr = validateEmail(cleanEmail);
+    if (emailErr != null) {
+      return emailErr;
     }
     if (password.length < 6) {
       return 'Password must be at least 6 characters';
@@ -313,8 +382,9 @@ class AuthController extends ChangeNotifier {
 
   Future<String?> signIn(String email, String password) async {
     final cleanEmail = email.trim();
-    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
-      return 'Please enter a valid email address';
+    final emailErr = validateEmail(cleanEmail);
+    if (emailErr != null) {
+      return emailErr;
     }
     if (password.isEmpty) {
       return 'Please enter your password';
@@ -442,8 +512,9 @@ class AuthController extends ChangeNotifier {
 
   Future<String?> resetPassword(String email) async {
     final cleanEmail = email.trim();
-    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
-      return 'Please enter a valid email address';
+    final emailErr = validateEmail(cleanEmail);
+    if (emailErr != null) {
+      return emailErr;
     }
     busy = true;
     error = null;

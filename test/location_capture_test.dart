@@ -797,4 +797,58 @@ void main() {
       expect(syncedIds.length, equals(1));
     });
   });
+
+  // ==========================================================================
+  // 4. AuthController Email Validation & Optional Google Geocoding API Tests
+  // ==========================================================================
+  group('AuthController.validateEmail & Google Geocoding Fallback', () {
+    test('Accepts valid student, faculty, and standard emails', () {
+      expect(AuthController.isValidEmail('student@nu.edu.pk'), isTrue);
+      expect(AuthController.isValidEmail('ahad.khan25@gmail.com'), isTrue);
+      expect(AuthController.isValidEmail('admin+fast@comsats.edu.pk'), isTrue);
+      expect(AuthController.isValidEmail('  faculty_01@nust.edu.pk  '), isTrue);
+    });
+
+    test('Rejects invalid emails with specific error messages', () {
+      expect(AuthController.isValidEmail(''), isFalse);
+      expect(AuthController.isValidEmail('plainaddress'), isFalse);
+      expect(AuthController.isValidEmail('@missingusername.com'), isFalse);
+      expect(AuthController.isValidEmail('username@.com'), isFalse);
+      expect(AuthController.isValidEmail('username@domain'), isFalse);
+      expect(AuthController.isValidEmail('username@domain.c'), isFalse);
+      expect(AuthController.isValidEmail('username@domain..com'), isFalse);
+      expect(AuthController.isValidEmail('.username@domain.com'), isFalse);
+      expect(AuthController.isValidEmail('username.@domain.com'), isFalse);
+      expect(AuthController.isValidEmail('user..name@domain.com'), isFalse);
+      expect(AuthController.isValidEmail('user name@domain.com'), isFalse);
+      expect(AuthController.isValidEmail('user@@domain.com'), isFalse);
+      expect(AuthController.isValidEmail('user@-domain.com'), isFalse);
+    });
+
+    test('Geocodes place-name-only link when Google Maps API key is provided', () async {
+      final geocodingClient = MockClient((http.Request req) async {
+        if (req.url.host == 'maps.googleapis.com' &&
+            req.url.path == '/maps/api/geocode/json') {
+          return http.Response(
+            '{"status":"OK","results":[{"geometry":{"location":{"lat":33.6852,"lng":73.0484}}}]}',
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final parserWithKey = LocationParser(
+        httpClient: geocodingClient,
+        googleMapsApiKey: 'test-google-api-key',
+      );
+
+      final res = await parserWithKey.parseInput(
+        'https://www.google.com/maps/place/Admin+Block',
+      );
+      expect(res.isSuccess, isTrue);
+      expect(res.point!.lat, closeTo(33.6852, 0.0001));
+      expect(res.point!.lng, closeTo(73.0484, 0.0001));
+      expect(res.point!.suggestedName, equals('Admin Block'));
+    });
+  });
 }

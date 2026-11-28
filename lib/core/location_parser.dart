@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
@@ -79,6 +80,7 @@ class LocationParser {
   final int maxRedirects;
   final Duration totalTimeout;
   final int maxResolutionsPerMinute;
+  final String googleMapsApiKey;
 
   final List<DateTime> _recentResolutionTimestamps = <DateTime>[];
 
@@ -93,6 +95,7 @@ class LocationParser {
     this.maxRedirects = 5,
     this.totalTimeout = const Duration(seconds: 6),
     this.maxResolutionsPerMinute = 20,
+    this.googleMapsApiKey = kGoogleMapsApiKey,
   }) : _httpClient = httpClient ?? http.Client();
 
   /// Main entry point: accepts any pasted text containing a link, `geo:` URI,
@@ -233,7 +236,7 @@ class LocationParser {
       }
     }
 
-    return _extractCoordinatesFromResolvedUri(uri);
+    return await _extractCoordinatesFromResolvedUri(uri);
   }
 
   Future<({Uri? uri, String? error})> _resolveShortLink(Uri initialUri) async {
@@ -362,7 +365,7 @@ class LocationParser {
     }
   }
 
-  LocationParseResult _extractCoordinatesFromResolvedUri(Uri uri) {
+  Future<LocationParseResult> _extractCoordinatesFromResolvedUri(Uri uri) async {
     final fullStr = Uri.decodeFull(uri.toString());
     final rawStr = uri.toString();
     final suggested = _extractSuggestedPlaceName(uri);
@@ -498,8 +501,59 @@ class LocationParser {
       }
     }
 
+    // Optional fallback: if a Google Maps API key is configured and we have a
+    // suggested place name from the link, geocode it via Google Geocoding API!
+    if (googleMapsApiKey.trim().isNotEmpty &&
+        suggested != null &&
+        suggested.trim().isNotEmpty) {
+      final geocoded = await _tryGeocodePlaceName(suggested);
+      if (geocoded != null) {
+        return geocoded;
+      }
+    }
+
     // If it's a valid map link but has no coordinates (e.g., ?cid=..., /place/Name without @ or !3d)
     return LocationParseResult.failure(kNoCoordinatesInLinkError);
+  }
+
+  Future<LocationParseResult?> _tryGeocodePlaceName(String placeName) async {
+    try {
+      final geocodeUri = Uri.https(
+        'maps.googleapis.com',
+        '/maps/api/geocode/json',
+        <String, String>{
+          'address': placeName,
+          'bounds':
+              '${campusCenter.latitude - 0.05},${campusCenter.longitude - 0.05}|'
+              '${campusCenter.latitude + 0.05},${campusCenter.longitude + 0.05}',
+          'key': googleMapsApiKey.trim(),
+        },
+      );
+      final res = await _httpClient.get(geocodeUri).timeout(totalTimeout);
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final results = data['results'];
+        if (results is List && results.isNotEmpty) {
+          final first = results.first as Map<String, dynamic>;
+          final loc =
+              ((first['geometry'] as Map?)?['location']) as Map<String, dynamic>?;
+          final lat = (loc?['lat'] as num?)?.toDouble();
+          final lng = (loc?['lng'] as num?)?.toDouble();
+          if (lat != null && lng != null) {
+            return _buildPointResult(
+              rawLat: lat,
+              rawLng: lng,
+              source: CaptureSource.mapsLink,
+              suggestedName: placeName,
+              extraWarnings: const <String>[
+                'Resolved from place name via Google Geocoding API; verify pin on map',
+              ],
+            );
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
   }
 
   List<CapturedPoint> _extractDirectionsCandidates(

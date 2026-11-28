@@ -12,6 +12,13 @@ const String kSupabaseAnonKey = String.fromEnvironment(
   defaultValue: 'sb_publishable_ovlQoGguovleZQzWsY0GHg_X_BoWNif',
 );
 
+/// Optional Google Maps / Geocoding / Places API key (--dart-define=GOOGLE_MAPS_API_KEY=...).
+/// When provided, place-name-only Google Maps links are automatically geocoded to coordinates.
+const String kGoogleMapsApiKey = String.fromEnvironment(
+  'GOOGLE_MAPS_API_KEY',
+  defaultValue: '',
+);
+
 const String kOAuthRedirectUri = 'io.supabase.campusnav://login-callback/';
 const String kUserAgentPackageName = 'io.supabase.campusnav';
 const String kOsmTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
