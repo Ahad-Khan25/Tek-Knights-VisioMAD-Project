@@ -35,8 +35,47 @@ class CampusColors {
   // Light surface tiers
   static const Color lightSurface = Color(0xFFFAF7FC);
   static const Color lightSurfaceCard = Color(0xFFFFFFFF);
+  static const Color surfaceCard = Color(0xFFFFFFFF);
   static const Color lightSurfaceTint = Color(0xFFE3D8F1);
   static const Color lightOutline = Color(0xFFD1C6AD);
+
+  // Teammate 2 animation & semantic tokens
+  static const Color pinGold = Color(0xFFFFB703);
+  static const Color pinAmber = Color(0xFFFB8500);
+  static const Color successSoftBg = Color(0xFFECF7F2);
+  static const Color errorSoftBg = Color(0xFFFDF0F2);
+
+  static Color ambientShadow([double alpha = 0.12]) =>
+      spaceIndigo.withValues(alpha: alpha);
+
+  static LinearGradient primaryButtonGradient(UserRole role) {
+    if (role == UserRole.admin) {
+      return const LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: <Color>[amethyst, deepNavy],
+      );
+    }
+    return const LinearGradient(
+      begin: Alignment.centerLeft,
+      end: Alignment.centerRight,
+      colors: <Color>[amethyst, spaceIndigo],
+    );
+  }
+
+  static List<Color> headerGradientColors(UserRole role) {
+    if (role == UserRole.admin) {
+      return const <Color>[
+        Color(0xFFDDC8E8),
+        Color(0xFFC4A7D6),
+        Color(0xFFE3D8F1),
+      ];
+    }
+    return const <Color>[cottonRose, lilac, lavenderVeil];
+  }
+
+  static Color roleAccent(UserRole role) =>
+      role == UserRole.admin ? deepNavy : amethyst;
 
   // Dark surface tiers
   static const Color darkSurface = Color(0xFF011638);
@@ -152,6 +191,18 @@ class CampusColors {
           offset: const Offset(0, 8),
         ),
       ];
+}
+
+/// Motion timing and curves shared across Teammate 2's intro & auth animations.
+class CampusMotion {
+  const CampusMotion._();
+
+  static const Duration stateChange = Duration(milliseconds: 160);
+  static const Duration surfaceEnter = Duration(milliseconds: 260);
+  static const Duration surfaceExit = Duration(milliseconds: 180);
+
+  static const Curve enterCurve = Cubic(0.2, 0.0, 0.0, 1.0);
+  static const Curve exitCurve = Cubic(0.3, 0.0, 1.0, 1.0);
 }
 
 /// Manages UI-level preferences shown across all screens in the UI kit:

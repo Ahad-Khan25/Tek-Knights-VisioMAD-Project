@@ -1,20 +1,24 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
-import '../../state/controllers.dart';
+import '../../data/models.dart';
 import '../theme/campus_theme.dart';
+import 'widgets/pastel_wave_backdrop.dart';
 
-/// Branded intro screen matching `01_intro_splash/code.html` from the Stitch UI kit.
-/// Features the Cotton Rose -> Lilac -> Lavender Veil wave gradient, centered
-/// graduation-cap map-pin logo, "Skip" button, pulsing loading dots, and fallback timer.
+/// Branded launch splash screen (`lib/ui/intro/intro_screen.dart`).
+///
+/// Displays the transparent Raasta ("راستہ / RAASTA") logo and wordmark directly
+/// over the silky Cotton Rose -> Lilac -> Lavender Veil wave backdrop.
+/// Honors the exact integration contract:
+/// `IntroScreen({required VoidCallback onFinished})`
 class IntroScreen extends StatefulWidget {
-  final VoidCallback onFinished;
-
   const IntroScreen({
     super.key,
     required this.onFinished,
   });
+
+  final VoidCallback onFinished;
 
   @override
   State<IntroScreen> createState() => _IntroScreenState();
@@ -22,196 +26,213 @@ class IntroScreen extends StatefulWidget {
 
 class _IntroScreenState extends State<IntroScreen>
     with SingleTickerProviderStateMixin {
-  Timer? _autoFinishTimer;
-  late final AnimationController _animController;
+  late final AnimationController _controller;
+  Timer? _fallbackTimer;
+  Timer? _reducedMotionTimer;
   bool _completed = false;
+  bool _started = false;
 
   @override
   void initState() {
     super.initState();
-    _animController = AnimationController(
+    _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    )..repeat(reverse: true);
+      duration: const Duration(milliseconds: 3800),
+    );
+    _controller.addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        _finish();
+      }
+    });
+    _fallbackTimer = Timer(const Duration(seconds: 7), _finish);
+  }
 
-    // 4.2s auto-transition (within the 4-6s spec, with immediate Skip option)
-    _autoFinishTimer = Timer(const Duration(milliseconds: 4200), _finish);
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 0.80;
+      _reducedMotionTimer = Timer(const Duration(milliseconds: 900), _finish);
+    } else {
+      _controller.forward();
+    }
   }
 
   void _finish() {
     if (_completed || !mounted) return;
     _completed = true;
-    _autoFinishTimer?.cancel();
+    _fallbackTimer?.cancel();
+    _reducedMotionTimer?.cancel();
     widget.onFinished();
   }
 
   @override
   void dispose() {
-    _autoFinishTimer?.cancel();
-    _animController.dispose();
+    _fallbackTimer?.cancel();
+    _reducedMotionTimer?.cancel();
+    _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final reducedMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    if (reducedMotion && !_completed) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _finish());
-    }
+    final logoScale = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.04, 0.36, curve: Curves.easeOutBack),
+    );
+    final logoFade = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.0, 0.24, curve: Curves.easeOut),
+    );
+    final subtitleReveal = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.32, 0.62, curve: CampusMotion.enterCurve),
+    );
+    final exitFade = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.84, 1.0, curve: Curves.easeInOut),
+    );
 
-    String campusSubtitle = 'COMSATS University Islamabad · Wah Campus';
-    try {
-      final auth = context.watch<AuthController>();
-      campusSubtitle = auth.currentUniversity.name;
-    } catch (_) {}
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final logoHeight = (screenHeight * 0.32).clamp(165.0, 270.0);
 
     return Scaffold(
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: CampusColors.headerWaveGradientLight,
-        ),
-        child: CustomPaint(
-          painter: const WavePatternPainter(opacity: 0.25),
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: <Widget>[
-                  // Top-right Skip button
-                  Align(
-                    alignment: Alignment.topRight,
-                    child: TextButton(
-                      onPressed: _finish,
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(72, 48),
-                        foregroundColor: CampusColors.spaceIndigo,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(999),
-                        ),
+      backgroundColor: CampusColors.cottonRose,
+      body: PastelWaveBackdrop(
+        role: UserRole.user,
+        waveHeightFraction: 0.52,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            child: Column(
+              children: <Widget>[
+                // Top-right Skip pill (>=48dp tap target)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: _finish,
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(64, 48),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
                       ),
-                      child: const Text(
-                        'Skip',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: CampusColors.spaceIndigo,
-                        ),
+                      backgroundColor: Colors.white.withValues(alpha: 0.36),
+                      foregroundColor: CampusColors.spaceIndigo,
+                      shape: const StadiumBorder(),
+                    ),
+                    child: const Text(
+                      'Skip',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
                       ),
                     ),
                   ),
+                ),
 
-                  // Centered Brand Logo & Title
-                  AnimatedBuilder(
-                    animation: _animController,
-                    builder: (context, child) {
-                      final scale = reducedMotion
-                          ? 1.0
-                          : 0.96 + (_animController.value * 0.06);
-                      return Transform.scale(scale: scale, child: child);
-                    },
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Container(
-                          width: 96,
-                          height: 96,
-                          decoration: BoxDecoration(
-                            color: CampusColors.lightSurfaceCard
-                                .withValues(alpha: 0.95),
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: const <BoxShadow>[
-                              BoxShadow(
-                                color: Color(0x2E2E294E),
-                                blurRadius: 24,
-                                offset: Offset(0, 8),
+                // Center transparent Raasta logo + Urdu/English text + tagline
+                Expanded(
+                  child: Center(
+                    child: AnimatedBuilder(
+                      animation: _controller,
+                      builder: (context, _) {
+                        final contentOpacity = (1.0 - exitFade.value).clamp(
+                          0.0,
+                          1.0,
+                        );
+                        return Opacity(
+                          opacity: contentOpacity,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Opacity(
+                                opacity: logoFade.value.clamp(0.0, 1.0),
+                                child: Transform.scale(
+                                  scale: (0.86 + 0.14 * logoScale.value)
+                                      .clamp(0.75, 1.06),
+                                  child: Image.asset(
+                                    CampusLogoBadge.splashAssetPath,
+                                    key: const Key('splash_raasta_logo'),
+                                    height: logoHeight,
+                                    fit: BoxFit.contain,
+                                    filterQuality: FilterQuality.medium,
+                                    semanticLabel: 'Raasta Campus Navigator',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 18),
+                              Opacity(
+                                opacity: subtitleReveal.value.clamp(0.0, 1.0),
+                                child: Transform.translate(
+                                  offset: Offset(
+                                    0,
+                                    10 * (1 - subtitleReveal.value),
+                                  ),
+                                  child: Column(
+                                    children: <Widget>[
+                                      Text(
+                                        'Find your way around campus',
+                                        textAlign: TextAlign.center,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Campus Navigator · Smart Multi-University Guide',
+                                        textAlign: TextAlign.center,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ],
                           ),
-                          alignment: Alignment.center,
-                          child: SizedBox(
-                            width: 56,
-                            height: 56,
-                            child: CustomPaint(
-                              painter: CampusLogoPainter(),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        const Text(
-                          'Campus Navigator',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w700,
-                            height: 36 / 28,
-                            letterSpacing: -0.3,
-                            color: CampusColors.spaceIndigo,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Find your way around campus',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: CampusColors.spaceIndigo,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          campusSubtitle,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: CampusColors.blueSlate,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Bottom pulsing 3-dot indicator
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: AnimatedBuilder(
-                      animation: _animController,
-                      builder: (context, _) {
-                        final v = _animController.value;
-                        return Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: <Widget>[
-                            _buildDot(0.45 + 0.55 * (1.0 - v)),
-                            const SizedBox(width: 8),
-                            _buildDot(0.35 + 0.65 * v),
-                            const SizedBox(width: 8),
-                            _buildDot(0.25 + 0.50 * v),
-                          ],
                         );
                       },
                     ),
                   ),
-                ],
-              ),
+                ),
+
+                // Subtle 3-dot progress indicator
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  child: AnimatedBuilder(
+                    animation: _controller,
+                    builder: (context, _) {
+                      final activeIndex = (_controller.value * 6).floor() % 3;
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: List<Widget>.generate(3, (i) {
+                          final active = i == activeIndex;
+                          return AnimatedContainer(
+                            duration: CampusMotion.stateChange,
+                            margin: const EdgeInsets.symmetric(horizontal: 4),
+                            width: active ? 20 : 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: active
+                                  ? CampusColors.amethyst
+                                  : Colors.white.withValues(alpha: 0.72),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          );
+                        }),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildDot(double alpha) {
-    return Container(
-      width: 10,
-      height: 10,
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: alpha.clamp(0.2, 1.0)),
-        shape: BoxShape.circle,
       ),
     );
   }

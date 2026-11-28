@@ -1,13 +1,20 @@
-# Overview, Roles, and Authentication Guide
+# Campus Navigator Overview & Role-Based Access
 
-## Campus Navigator Overview and Multi-University Access
-Campus Navigator is a unified role-based mobile application designed to help university students, faculty, and visitors locate academic rooms, examination halls, teachers' offices, labs, and campus facilities, and navigate to them with turn-by-turn map guidance. The platform supports **multi-university tenant isolation**: every university campus has its own dedicated Sections, Locations, Routes, and Support Inbox. An Administrator assigned to one university can manage only their own university's map data and student threads, ensuring complete isolation between institutions. Both the **Admin** and **User** roles share a single Material 3 design system and consistent terminology (**Section**, **Location**, **Route**, **Waypoint**, **Starting point**, **Destination**, **Navigate**, **Ask Navigator**, **Messages**, and **Contact Admin**).
+## What is Campus Navigator?
+Campus Navigator is a role-based mobile application designed to help university students, faculty, and visitors easily find campus **Locations** (such as Lecture Rooms, Examination Halls, Teachers' Offices, Labs, and Facilities) and **Navigate** to them on an interactive map with turn-by-turn steps.
 
-## Signing Up, Signing In, and Google OAuth
-Users and administrators can authenticate using three convenient methods on the Auth screen:
-1. **Email and Password Sign Up**: Enter your full name, university selection, email address, and a password of at least 6 characters. A database trigger automatically creates your profile and assigns your role (`admin` if your email is on your university's `admin_allowlist`, otherwise `user`).
-2. **Continue with Google**: Tap **Continue with Google** to sign in via Supabase OAuth (`io.supabase.campusnav://login-callback/`). On first login, the app automatically retries profile loading while the database trigger provisions your account.
-3. **Continue as Visitor**: Visitors can browse campus Sections, search Locations, view details, run map Navigation (including Simulation mode), and ask questions in **Ask Navigator** without creating an account. To send live **Messages** to an Admin, sign in with a registered account.
+## Roles: User vs. Admin
+Campus Navigator supports two distinct roles inside a single unified mobile app:
+1. **User (Student / Visitor)**:
+   - Can browse all **Sections** and **Locations**.
+   - Can search by location name, building, room number, or keywords (such as teacher names or course codes).
+   - Can view detailed information for any **Location** and tap **Navigate** for map-based turn-by-turn guidance from a **Starting point** to the **Destination**.
+   - Can ask questions to **Ask Navigator** and send real-time **Messages** via **Contact Admin**.
+2. **Admin (Verified University Focal Person)**:
+   - Can create, edit, and delete **Sections** and **Locations** (with required confirmation before deleting).
+   - Can pin **Locations** on the interactive campus map, use **Capture Location** on-site, and record or draw a **Route** with custom **Waypoint** instructions.
+   - Can view and reply to user support **Messages** in real time and mark threads as resolved or open.
 
-## Resetting Your Password and Session Persistence
-If you forget your password, tap **Forgot Password / Reset Password** on the login screen and enter your registered email address. Supabase sends a password recovery link that redirects back into the app. Your login session and cached campus data persist across app restarts, so reopening Campus Navigator even without an internet connection loads your campus Sections and Locations immediately.
+## How Accounts and Roles Work
+- **User accounts**: Anyone can tap **Create account** or **Continue with Google** to create a **User** account. Self-registration always creates a **User** account.
+- **Admin accounts**: Nobody can self-register as an **Admin**. University focal persons request access through **Register your university** on the Welcome screen, review the 19-point requirements checklist and User Agreement, submit the request form, and email their signed authorization letter on university letterhead to `raastasupport2026@gmail.com`. After verification by the support team, credentials are issued that can only be used on the **Admin** sign-in tab with email and password.

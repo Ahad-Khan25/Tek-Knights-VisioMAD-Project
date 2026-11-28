@@ -23,6 +23,37 @@ const String kOAuthRedirectUri = 'io.supabase.campusnav://login-callback/';
 const String kUserAgentPackageName = 'io.supabase.campusnav';
 const String kOsmTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
+/// Support team contact constants for university registration & admin credential verification.
+/// All values are safe placeholders that can be overridden via --dart-define or updated here.
+/// If any contact constant is empty, the UI hides that contact tile gracefully.
+const String kSupportEmail = String.fromEnvironment(
+  'SUPPORT_EMAIL',
+  defaultValue: 'raastasupport2026@gmail.com',
+);
+
+/// Digits only with country code, no '+' (used for `https://wa.me/<number>`).
+const String kSupportWhatsApp = String.fromEnvironment(
+  'SUPPORT_WHATSAPP',
+  defaultValue: '923001234567',
+);
+
+const String kSupportPhone = String.fromEnvironment(
+  'SUPPORT_PHONE',
+  defaultValue: '+923001234567',
+);
+
+const String kSupportHoursText = String.fromEnvironment(
+  'SUPPORT_HOURS',
+  defaultValue: 'Support hours: Monday – Friday, 9:00 AM – 5:00 PM (PKT)',
+);
+
+const String kSupportResponseText = String.fromEnvironment(
+  'SUPPORT_RESPONSE_TIME',
+  defaultValue: 'Typical verification & response time: 1–2 business days',
+);
+
+const String kSupportAppName = 'Campus Navigator';
+
 /// Placeholder campus center coordinate.
 /// Seed data is generated within ~300 m of this coordinate.
 /// Admin map tools allow re-pinning locations to real positions at any time.

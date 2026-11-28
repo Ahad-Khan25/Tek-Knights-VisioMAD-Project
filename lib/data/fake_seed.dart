@@ -523,6 +523,31 @@ class FakeSeedData {
   }) answerFromLocalKnowledge(String question, {required bool isAdmin}) {
     final q = question.toLowerCase().trim();
 
+    if (q.contains('register as an admin') ||
+        q.contains('register as admin') ||
+        q.contains('sign up as admin') ||
+        q.contains('signup as admin') ||
+        q.contains('become an admin') ||
+        q.contains('register your university') ||
+        q.contains('register my university') ||
+        q.contains('admin account') ||
+        q.contains('admin access')) {
+      return (
+        answer:
+            '**No, you cannot self-register as an Admin.** Public sign-up (by email or **Continue with Google**) only ever creates a **User** account.\n\n'
+            'To register a university for **Admin** access:\n'
+            '1. On the **Welcome** screen, tap **"Want to register your university? Contact our support team"**.\n'
+            '2. Review the **19-point Registration Requirements Checklist** and the **User Agreement & Terms** (#13–#15).\n'
+            '3. Tap **"Send a request"**, submit your university and focal person details, and email your signed **Authorization Letter on university letterhead** (#10) to `raastasupport2026@gmail.com`.\n'
+            '4. Once verified by our support team, you will receive Admin credentials to sign in on the **Admin** tab and set a new password on your first login.',
+        sources: <String>[
+          'Admin Access & University Registration',
+          'Authentication & Account Types',
+        ],
+        suggestEscalation: false,
+      );
+    }
+
     if (q.contains('google map') ||
         q.contains('maps link') ||
         q.contains('paste link') ||

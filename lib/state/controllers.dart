@@ -33,7 +33,7 @@ String _friendlyError(Object e) {
   if (msg.contains('invalid login credentials') ||
       msg.contains('invalid_grant') ||
       msg.contains('wrong password')) {
-    return 'Wrong email or password';
+    return 'Incorrect email or password.';
   }
   if (msg.contains('socketexception') ||
       msg.contains('failed host lookup') ||
@@ -57,7 +57,7 @@ String _friendlyError(Object e) {
 }
 
 // ============================================================================
-// 1. AuthController
+// 1. AuthController (Secure Admin Provisioning + Multi-University + TOTP MFA)
 // ============================================================================
 class AuthController extends ChangeNotifier {
   AuthStatus status = AuthStatus.unknown;
@@ -71,12 +71,144 @@ class AuthController extends ChangeNotifier {
   StreamSubscription<AuthState>? _authSub;
   final VoidCallback? onAuthChanged;
 
-  AuthController({this.onAuthChanged}) {
-    _init();
+  // Session hygiene & brute-force protection (P0 + P1)
+  int _failedAdminAttempts = 0;
+  DateTime? _adminLockoutUntil;
+  DateTime _lastActivityAt = DateTime.now();
+  String? _lastTempPasswordUsed;
+  static const Duration kAdminMaxSessionInactivity = Duration(hours: 12);
+
+  // P1 TOTP MFA state
+  bool mfaRequiredForAdmin = false;
+  bool hasEnrolledMfa = false;
+  bool _isAal2Session = false;
+  String? mfaFactorId;
+  String? mfaQrSvg;
+  String? mfaSecret;
+
+  // Test & inspection hooks (additive, used by widget/security tests)
+  Map<String, dynamic>? lastSignUpPayload;
+  Map<String, dynamic>? lastAccessRequestPayload;
+  Future<String?> Function(Map<String, dynamic> payload)?
+      testAccessRequestHandler;
+  final Map<String, ({String password, AppUser profile, String provider})>
+      _fakeAccounts =
+      <String, ({String password, AppUser profile, String provider})>{};
+  bool _useFakeAuth = false;
+
+  AuthController({
+    this.onAuthChanged,
+    bool useFakeAuth = false,
+  }) : _useFakeAuth = useFakeAuth {
+    if (_useFakeAuth) {
+      _seedFakeAccounts();
+      status = AuthStatus.signedOut;
+    } else {
+      _init();
+    }
   }
 
-  bool get isAdmin => user?.isAdmin ?? false;
+  /// Creates an in-memory AuthController pre-configured for widget & security tests.
+  factory AuthController.forTesting({
+    VoidCallback? onAuthChanged,
+    bool mfaRequired = false,
+  }) {
+    final ctrl = AuthController(
+      onAuthChanged: onAuthChanged,
+      useFakeAuth: true,
+    );
+    ctrl.mfaRequiredForAdmin = mfaRequired;
+    return ctrl;
+  }
+
+  void _seedFakeAccounts() {
+    _fakeAccounts['student@campus.edu'] = (
+      password: 'student123',
+      provider: 'email',
+      profile: const AppUser(
+        id: 'usr-student-1',
+        email: 'student@campus.edu',
+        fullName: 'Ayesha Malik',
+        role: UserRole.user,
+        universityId: 'uni-fast-isb',
+        universityName: 'FAST-NUCES Islamabad Campus',
+      ),
+    );
+    _fakeAccounts['admin@campus.edu'] = (
+      password: 'TempAdmin#2026!Xy9',
+      provider: 'email',
+      profile: const AppUser(
+        id: 'usr-admin-1',
+        email: 'admin@campus.edu',
+        fullName: 'Dr. Kamran Siddiqui',
+        role: UserRole.admin,
+        universityId: 'uni-fast-isb',
+        universityName: 'FAST-NUCES Islamabad Campus',
+        mustChangePassword: true,
+        isActive: true,
+      ),
+    );
+    _fakeAccounts['active.admin@campus.edu'] = (
+      password: 'StrongAdminPassword#2026',
+      provider: 'email',
+      profile: const AppUser(
+        id: 'usr-admin-2',
+        email: 'active.admin@campus.edu',
+        fullName: 'Dr. Tariq Mahmood',
+        role: UserRole.admin,
+        universityId: 'uni-fast-isb',
+        universityName: 'FAST-NUCES Islamabad Campus',
+        mustChangePassword: false,
+        isActive: true,
+      ),
+    );
+  }
+
+  /// Register or update a fake account in test mode (simulates out-of-band CLI provisioning/revocation).
+  void registerFakeAccountForTest({
+    required String email,
+    required String password,
+    required AppUser profile,
+    String provider = 'email',
+  }) {
+    _fakeAccounts[email.trim().toLowerCase()] = (
+      password: password,
+      profile: profile,
+      provider: provider,
+    );
+  }
+
+  void clearError() {
+    if (error != null) {
+      error = null;
+      notifyListeners();
+    }
+  }
+
+  bool get isAdmin =>
+      (user?.isAdmin ?? false) && status == AuthStatus.signedIn;
   bool get isVisitor => user?.id.startsWith('visitor-') ?? false;
+
+  bool get isAdminLockedOut =>
+      _adminLockoutUntil != null &&
+      DateTime.now().isBefore(_adminLockoutUntil!);
+
+  int get adminLockoutRemainingSeconds {
+    if (!isAdminLockedOut) return 0;
+    return _adminLockoutUntil!
+        .difference(DateTime.now())
+        .inSeconds
+        .clamp(1, 3600);
+  }
+
+  int get failedAdminAttempts => _failedAdminAttempts;
+
+  /// Reset lockout timer in tests.
+  @visibleForTesting
+  void resetAdminLockoutForTest() {
+    _failedAdminAttempts = 0;
+    _adminLockoutUntil = null;
+  }
 
   /// Strict email validator usable both in FormField `validator:` and in auth methods.
   /// Returns `null` if valid, or a clear user-facing error message if invalid.
@@ -261,9 +393,10 @@ class AuthController extends ChangeNotifier {
     final sb = _trySupabase();
     if (sb == null) return;
 
-    final meta = sessionUser.userMetadata ?? const <String, dynamic>{};
-    final fallbackName = (meta['full_name'] ??
-            meta['name'] ??
+    // Display-only fallback name & avatar from userMetadata (NEVER used for role or authorization)
+    final displayMeta = sessionUser.userMetadata ?? const <String, dynamic>{};
+    final fallbackName = (displayMeta['full_name'] ??
+            displayMeta['name'] ??
             sessionUser.email?.split('@').first ??
             'Campus User')
         .toString();
@@ -298,9 +431,26 @@ class AuthController extends ChangeNotifier {
       await Future<void>.delayed(Duration(milliseconds: 350 * (attempt + 1)));
     }
 
-    final resolvedUniId = loaded?.universityId ??
-        (meta['university_id'] as String?) ??
-        _selectedUniversityId;
+    // D6: Admins must sign in with email and password only (never Google/OAuth)
+    final provider =
+        (sessionUser.appMetadata['provider'] ?? 'email').toString().toLowerCase();
+    if (loaded?.role == UserRole.admin && provider == 'google') {
+      await signOut();
+      error = 'Admins must sign in with email and password.';
+      notifyListeners();
+      return;
+    }
+
+    // Deactivated/revoked account check
+    if (loaded != null && !loaded.isActive) {
+      await signOut();
+      error =
+          "These credentials don't have admin access. Use the User tab or contact support.";
+      notifyListeners();
+      return;
+    }
+
+    final resolvedUniId = loaded?.universityId ?? _selectedUniversityId;
     final resolvedUniName = universities
             .where((u) => u.id == resolvedUniId)
             .map((u) => u.name)
@@ -314,20 +464,34 @@ class AuthController extends ChangeNotifier {
               email: sessionUser.email ?? '',
               fullName: fallbackName,
               role: UserRole.user,
-              avatarUrl: meta['avatar_url'] as String?,
+              avatarUrl: displayMeta['avatar_url'] as String?,
             ))
         .copyWith(
       universityId: resolvedUniId,
       universityName: resolvedUniName,
     );
     _selectedUniversityId = resolvedUniId;
-    status = AuthStatus.signedIn;
+    _lastActivityAt = DateTime.now();
+
+    if (user!.role == UserRole.admin && user!.mustChangePassword) {
+      status = AuthStatus.needsPasswordChange;
+    } else if (user!.role == UserRole.admin &&
+        mfaRequiredForAdmin &&
+        !_isAal2Session) {
+      status =
+          hasEnrolledMfa ? AuthStatus.needsMfaVerify : AuthStatus.needsMfaEnroll;
+    } else {
+      status = AuthStatus.signedIn;
+    }
+
     error = null;
     await LocalCache.saveProfile(user);
     notifyListeners();
     onAuthChanged?.call();
   }
 
+  /// USER-ONLY Sign-Up (D4): sends ONLY `full_name` in metadata.
+  /// NEVER sends a `role` or any authorization-related field.
   Future<String?> signUp(
     String name,
     String email,
@@ -339,32 +503,71 @@ class AuthController extends ChangeNotifier {
     if (cleanName.isEmpty) return 'Please enter your full name';
     final emailErr = validateEmail(cleanEmail);
     if (emailErr != null) {
+      error = emailErr;
+      notifyListeners();
       return emailErr;
     }
     if (password.length < 6) {
-      return 'Password must be at least 6 characters';
+      const msg = 'Password must be at least 6 characters';
+      error = msg;
+      notifyListeners();
+      return msg;
     }
 
-    final targetUniId = universityId ?? _selectedUniversityId;
-    _selectedUniversityId = targetUniId;
+    if (universityId != null && universityId.isNotEmpty) {
+      _selectedUniversityId = universityId;
+    }
+
+    // Record exact metadata payload sent (for security & unit test verification)
+    final metadataPayload = <String, dynamic>{
+      'full_name': cleanName,
+    };
+    lastSignUpPayload = <String, dynamic>{
+      'email': cleanEmail,
+      'data': Map<String, dynamic>.from(metadataPayload),
+    };
 
     busy = true;
     error = null;
     notifyListeners();
 
     try {
+      if (_useFakeAuth) {
+        final lower = cleanEmail.toLowerCase();
+        if (_fakeAccounts.containsKey(lower)) {
+          const msg = 'Email already registered';
+          error = msg;
+          return msg;
+        }
+        final created = AppUser(
+          id: 'usr-${DateTime.now().microsecondsSinceEpoch}',
+          email: cleanEmail,
+          fullName: cleanName,
+          role: UserRole.user,
+          universityId: _selectedUniversityId,
+          universityName: currentUniversity.name,
+        );
+        _fakeAccounts[lower] = (
+          password: password,
+          profile: created,
+          provider: 'email',
+        );
+        user = created;
+        status = AuthStatus.signedIn;
+        onAuthChanged?.call();
+        return null;
+      }
+
       final sb = _trySupabase();
       if (sb == null) {
-        return 'Authentication service is not initialized';
+        const msg = 'Authentication service is not initialized';
+        error = msg;
+        return msg;
       }
       final res = await sb.auth.signUp(
         email: cleanEmail,
         password: password,
-        data: <String, dynamic>{
-          'full_name': cleanName,
-          'name': cleanName,
-          'university_id': targetUniId,
-        },
+        data: metadataPayload,
       );
       if (res.user != null) {
         await _loadProfile(res.user!);
@@ -380,14 +583,36 @@ class AuthController extends ChangeNotifier {
     }
   }
 
-  Future<String?> signIn(String email, String password) async {
+  /// Role-aware Sign-In:
+  /// - `adminPortal: true` + `role != admin` -> signs out & returns generic denial
+  /// - `adminPortal: false` + `role == admin` -> signs out & instructs to use Admin tab
+  /// - `role == admin` + Google session -> signs out & requires email+password
+  /// - `mustChangePassword == true` -> transitions to `AuthStatus.needsPasswordChange`
+  Future<String?> signIn(
+    String email,
+    String password, {
+    bool adminPortal = false,
+  }) async {
     final cleanEmail = email.trim();
     final emailErr = validateEmail(cleanEmail);
     if (emailErr != null) {
+      error = emailErr;
+      notifyListeners();
       return emailErr;
     }
     if (password.isEmpty) {
-      return 'Please enter your password';
+      const msg = 'Please enter your password';
+      error = msg;
+      notifyListeners();
+      return msg;
+    }
+
+    if (adminPortal && isAdminLockedOut) {
+      final msg =
+          'Too many failed admin sign-in attempts. Please wait ${adminLockoutRemainingSeconds}s before trying again.';
+      error = msg;
+      notifyListeners();
+      return msg;
     }
 
     busy = true;
@@ -395,26 +620,151 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final sb = _trySupabase();
-      if (sb == null) {
-        return 'Authentication service is not initialized';
-      }
-      final res = await sb.auth.signInWithPassword(
-        email: cleanEmail,
-        password: password,
-      );
-      if (res.user != null) {
+      String sessionProvider = 'email';
+      if (_useFakeAuth) {
+        final lower = cleanEmail.toLowerCase();
+        final entry = _fakeAccounts[lower];
+        if (entry == null || entry.password != password) {
+          _recordAdminFailureIfNeeded(adminPortal);
+          const msg = 'Incorrect email or password.';
+          error = msg;
+          return msg;
+        }
+        sessionProvider = entry.provider;
+        user = entry.profile;
+      } else {
+        final sb = _trySupabase();
+        if (sb == null) {
+          const msg = 'Authentication service is not initialized';
+          error = msg;
+          return msg;
+        }
+        final res = await sb.auth.signInWithPassword(
+          email: cleanEmail,
+          password: password,
+        );
+        if (res.user == null) {
+          _recordAdminFailureIfNeeded(adminPortal);
+          const msg = 'Incorrect email or password.';
+          error = msg;
+          return msg;
+        }
+        sessionProvider =
+            (res.user!.appMetadata['provider'] ?? 'email').toString().toLowerCase();
         await _loadProfile(res.user!);
       }
+
+      final current = user;
+      if (current == null) {
+        _recordAdminFailureIfNeeded(adminPortal);
+        const msg = 'Incorrect email or password.';
+        error = msg;
+        return msg;
+      }
+
+      // 1. Deactivated account check
+      if (!current.isActive) {
+        await _silentSignOut();
+        const msg =
+            "These credentials don't have admin access. Use the User tab or contact support.";
+        error = msg;
+        return msg;
+      }
+
+      // 2. Google provider on admin account check (D6)
+      if (current.role == UserRole.admin && sessionProvider == 'google') {
+        await _silentSignOut();
+        const msg = 'Admins must sign in with email and password.';
+        error = msg;
+        return msg;
+      }
+
+      // 3. Wrong-tab checks (User on Admin tab vs Admin on User tab)
+      if (adminPortal && current.role != UserRole.admin) {
+        _recordAdminFailureIfNeeded(true);
+        await _silentSignOut();
+        const msg =
+            "These credentials don't have admin access. Use the User tab or contact support.";
+        error = msg;
+        return msg;
+      }
+
+      if (!adminPortal && current.role == UserRole.admin) {
+        await _silentSignOut();
+        const msg =
+            'This is an admin account. Please sign in using the Admin tab.';
+        error = msg;
+        return msg;
+      }
+
+      // 4. Expired temporary credentials check (Threat 8 & Test 9)
+      if (current.role == UserRole.admin &&
+          current.mustChangePassword &&
+          current.tempExpiresAt != null &&
+          current.tempExpiresAt!.isBefore(DateTime.now().toUtc())) {
+        await _silentSignOut();
+        const msg =
+            'Temporary admin credentials have expired. Please contact support.';
+        error = msg;
+        return msg;
+      }
+
+      // Successful sign-in: reset admin brute-force counter
+      _failedAdminAttempts = 0;
+      _adminLockoutUntil = null;
+      _lastActivityAt = DateTime.now();
+
+      if (current.role == UserRole.admin && current.mustChangePassword) {
+        _lastTempPasswordUsed = password;
+        status = AuthStatus.needsPasswordChange;
+      } else if (current.role == UserRole.admin &&
+          mfaRequiredForAdmin &&
+          !_isAal2Session) {
+        status = hasEnrolledMfa
+            ? AuthStatus.needsMfaVerify
+            : AuthStatus.needsMfaEnroll;
+      } else {
+        status = AuthStatus.signedIn;
+      }
+
+      onAuthChanged?.call();
       return null;
     } catch (e) {
-      final msg = _friendlyError(e);
+      _recordAdminFailureIfNeeded(adminPortal);
+      final mapped = _friendlyError(e);
+      final msg = mapped.toLowerCase().contains('password') ||
+              mapped.toLowerCase().contains('credential')
+          ? 'Incorrect email or password.'
+          : mapped;
       error = msg;
       return msg;
     } finally {
       busy = false;
       notifyListeners();
     }
+  }
+
+  void _recordAdminFailureIfNeeded(bool adminPortal) {
+    if (!adminPortal) return;
+    _failedAdminAttempts++;
+    if (_failedAdminAttempts >= 5) {
+      final multiplier = 1 << (_failedAdminAttempts - 5).clamp(0, 5);
+      _adminLockoutUntil =
+          DateTime.now().add(Duration(seconds: 30 * multiplier));
+    }
+  }
+
+  Future<void> _silentSignOut() async {
+    try {
+      if (!_useFakeAuth) {
+        await _trySupabase()?.auth.signOut();
+      }
+    } catch (_) {}
+    user = null;
+    status = AuthStatus.signedOut;
+    _lastTempPasswordUsed = null;
+    _isAal2Session = false;
+    await LocalCache.saveProfile(null);
   }
 
   Future<String?> signInWithGoogle() async {
@@ -423,6 +773,9 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
 
     try {
+      if (_useFakeAuth) {
+        return null;
+      }
       final sb = _trySupabase();
       if (sb == null) {
         return 'Authentication service is not initialized';
@@ -442,6 +795,368 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  /// Simulates a Google OAuth callback in tests and enforces the D6 rule:
+  /// If an admin profile signs in via Google OAuth, immediately signs out.
+  Future<String?> simulateGoogleSessionForTest(AppUser sessionProfile) async {
+    if (sessionProfile.role == UserRole.admin) {
+      await _silentSignOut();
+      const msg = 'Admins must sign in with email and password.';
+      error = msg;
+      notifyListeners();
+      return msg;
+    }
+    user = sessionProfile;
+    status = AuthStatus.signedIn;
+    error = null;
+    notifyListeners();
+    onAuthChanged?.call();
+    return null;
+  }
+
+  /// Forced first-login password change for provisioned admins (P0).
+  /// Minimum 10 characters, mixed character classes, must differ from temporary password.
+  /// Calls `auth.updateUser` followed by RPC `complete_password_change()`.
+  Future<String?> changeInitialPassword(String newPassword) async {
+    final trimmed = newPassword.trim();
+    if (trimmed.length < 10) {
+      const msg = 'New password must be at least 10 characters long.';
+      error = msg;
+      notifyListeners();
+      return msg;
+    }
+    final hasUpper = RegExp(r'[A-Z]').hasMatch(trimmed);
+    final hasLower = RegExp(r'[a-z]').hasMatch(trimmed);
+    final hasDigitOrSymbol = RegExp(r'[0-9!@#\$%^&*()_+\-=\[\]{};:"\\|,.<>\/?]').hasMatch(trimmed);
+    if (!hasUpper || !hasLower || !hasDigitOrSymbol) {
+      const msg =
+          'Include uppercase, lowercase, and at least one number or symbol.';
+      error = msg;
+      notifyListeners();
+      return msg;
+    }
+    if (_lastTempPasswordUsed != null && trimmed == _lastTempPasswordUsed) {
+      const msg =
+          'New password must be different from your temporary password.';
+      error = msg;
+      notifyListeners();
+      return msg;
+    }
+
+    busy = true;
+    error = null;
+    notifyListeners();
+
+    try {
+      if (_useFakeAuth) {
+        if (user == null || user!.role != UserRole.admin) {
+          const msg = 'Permission denied';
+          error = msg;
+          return msg;
+        }
+        final emailKey = user!.email.toLowerCase();
+        final existing = _fakeAccounts[emailKey];
+        if (existing != null && existing.password == trimmed) {
+          const msg =
+              'Password has not been changed from the temporary password.';
+          error = msg;
+          return msg;
+        }
+        final updatedProfile = user!.copyWith(mustChangePassword: false);
+        _fakeAccounts[emailKey] = (
+          password: trimmed,
+          profile: updatedProfile,
+          provider: 'email',
+        );
+        user = updatedProfile;
+      } else {
+        final sb = _trySupabase();
+        if (sb == null) {
+          const msg = 'Authentication service is not initialized';
+          error = msg;
+          return msg;
+        }
+        await sb.auth.updateUser(UserAttributes(password: trimmed));
+        await sb.rpc('complete_password_change');
+        user = user?.copyWith(mustChangePassword: false);
+        await LocalCache.saveProfile(user);
+      }
+
+      _lastTempPasswordUsed = null;
+      if (mfaRequiredForAdmin && !_isAal2Session) {
+        status = hasEnrolledMfa
+            ? AuthStatus.needsMfaVerify
+            : AuthStatus.needsMfaEnroll;
+      } else {
+        status = AuthStatus.signedIn;
+      }
+      onAuthChanged?.call();
+      return null;
+    } catch (e) {
+      final msg = _friendlyError(e);
+      error = msg;
+      return msg;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// P1: Start TOTP MFA enrollment for an admin after password change.
+  Future<String?> enrollAdminMfa() async {
+    busy = true;
+    error = null;
+    notifyListeners();
+    try {
+      if (_useFakeAuth) {
+        mfaFactorId = 'totp-factor-demo-1';
+        mfaSecret = 'JBSWY3DPEHPK3PXP';
+        mfaQrSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"></svg>';
+        return null;
+      }
+      final sb = _trySupabase();
+      if (sb == null) return 'Authentication service is not initialized';
+      final res = await sb.auth.mfa.enroll(
+        factorType: FactorType.totp,
+        issuer: kSupportAppName,
+      );
+      mfaFactorId = res.id;
+      mfaSecret = res.totp?.secret;
+      mfaQrSvg = res.totp?.qrCode;
+      return null;
+    } catch (e) {
+      final msg = _friendlyError(e);
+      error = msg;
+      return msg;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// P1: Verify a 6-digit TOTP MFA code to elevate session to AAL2.
+  Future<String?> verifyAdminMfa(String code) async {
+    final clean = code.trim();
+    if (!RegExp(r'^\d{6}$').hasMatch(clean)) {
+      const msg = 'Please enter a valid 6-digit verification code.';
+      error = msg;
+      notifyListeners();
+      return msg;
+    }
+
+    busy = true;
+    error = null;
+    notifyListeners();
+    try {
+      if (_useFakeAuth) {
+        if (clean == '000000') {
+          const msg = 'Invalid verification code. Please try again.';
+          error = msg;
+          return msg;
+        }
+        hasEnrolledMfa = true;
+        _isAal2Session = true;
+        status = AuthStatus.signedIn;
+        onAuthChanged?.call();
+        return null;
+      }
+      final sb = _trySupabase();
+      if (sb == null) return 'Authentication service is not initialized';
+      final factorId = mfaFactorId;
+      if (factorId == null || factorId.isEmpty) {
+        const msg = 'MFA factor not found. Please contact support.';
+        error = msg;
+        return msg;
+      }
+      await sb.auth.mfa.challengeAndVerify(
+        factorId: factorId,
+        code: clean,
+      );
+      hasEnrolledMfa = true;
+      _isAal2Session = true;
+      status = AuthStatus.signedIn;
+      onAuthChanged?.call();
+      return null;
+    } catch (e) {
+      final msg = _friendlyError(e);
+      error = msg;
+      return msg;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Submits a university admin access request via the `request-admin-access`
+  /// Edge Function. Enforces identical field limits on the client and silently
+  /// drops bot submissions where the hidden `honeypot` field is non-empty.
+  Future<String?> submitAdminAccessRequest({
+    required String university,
+    required String name,
+    required String designation,
+    required String email,
+    required String phone,
+    String? message,
+    String honeypot = '',
+  }) async {
+    final cleanUni = university.trim();
+    final cleanName = name.trim();
+    final cleanDesig = designation.trim();
+    final cleanEmail = email.trim();
+    final cleanPhone = phone.trim();
+    final cleanMsg = (message ?? '').trim();
+
+    if (cleanUni.length < 2 || cleanUni.length > 120) {
+      return 'University name must be between 2 and 120 characters.';
+    }
+    if (cleanName.length < 2 || cleanName.length > 80) {
+      return 'Full name must be between 2 and 80 characters.';
+    }
+    if (cleanDesig.length < 2 || cleanDesig.length > 80) {
+      return 'Designation must be between 2 and 80 characters.';
+    }
+    final emailErr = validateEmail(cleanEmail);
+    if (emailErr != null) {
+      return emailErr;
+    }
+    final digitsOnly = cleanPhone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (cleanPhone.length < 7 ||
+        cleanPhone.length > 20 ||
+        !RegExp(r'^[+0-9 ()-]+$').hasMatch(cleanPhone) ||
+        digitsOnly.length < 7 ||
+        digitsOnly.length > 15) {
+      return 'Please enter a valid phone number (7–20 digits).';
+    }
+    if (cleanMsg.length > 500) {
+      return 'Message cannot exceed 500 characters.';
+    }
+
+    // Hidden honeypot check: if filled by a bot, silently succeed without network call
+    if (honeypot.trim().isNotEmpty) {
+      lastAccessRequestPayload = null;
+      return null;
+    }
+
+    final payload = <String, dynamic>{
+      'university_name': cleanUni,
+      'focal_person_name': cleanName,
+      'designation': cleanDesig,
+      'official_email': cleanEmail.toLowerCase(),
+      'phone': cleanPhone,
+      'message': cleanMsg,
+      'honeypot': '',
+    };
+    lastAccessRequestPayload = payload;
+
+    busy = true;
+    error = null;
+    notifyListeners();
+
+    try {
+      if (testAccessRequestHandler != null) {
+        final err = await testAccessRequestHandler!(payload);
+        if (err != null) {
+          error = err;
+          return err;
+        }
+        return null;
+      }
+      if (_useFakeAuth) {
+        return null;
+      }
+
+      final sb = _trySupabase();
+      if (sb == null) {
+        const msg =
+            'Could not submit your request right now. Please try again later.';
+        error = msg;
+        return msg;
+      }
+
+      final res = await sb.functions.invoke(
+        'request-admin-access',
+        body: payload,
+      );
+      if (res.status == 429) {
+        const msg =
+            'Too many requests submitted recently. Please try again later.';
+        error = msg;
+        return msg;
+      }
+      if (res.status < 200 || res.status >= 300) {
+        const msg =
+            'Could not submit your request right now. Please try again later.';
+        error = msg;
+        return msg;
+      }
+      return null;
+    } catch (_) {
+      const msg =
+          'Could not submit your request right now. Please check your internet connection and try again.';
+      error = msg;
+      return msg;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Session hygiene (P0 + P1): Re-checks profile on app resume or permission
+  /// error. If the admin was revoked, deactivated, or exceeded 12h inactivity,
+  /// signs out immediately and clears local cache.
+  Future<void> recheckProfileOnResume({DateTime? nowOverride}) async {
+    if (user == null || isVisitor) return;
+    final now = nowOverride ?? DateTime.now();
+
+    if (user!.role == UserRole.admin &&
+        now.difference(_lastActivityAt) > kAdminMaxSessionInactivity) {
+      await signOut();
+      error = 'Your admin session expired after 12 hours of inactivity.';
+      notifyListeners();
+      return;
+    }
+    _lastActivityAt = now;
+
+    if (_useFakeAuth) {
+      final entry = _fakeAccounts[user!.email.toLowerCase()];
+      if (entry == null ||
+          !entry.profile.isActive ||
+          (user!.role == UserRole.admin &&
+              entry.profile.role != UserRole.admin)) {
+        await signOut();
+        error = 'Your admin access has been revoked.';
+        notifyListeners();
+      }
+      return;
+    }
+
+    final sb = _trySupabase();
+    final sessionUser = sb?.auth.currentUser;
+    if (sb == null || sessionUser == null) return;
+
+    try {
+      final row = await sb
+          .from('profiles')
+          .select()
+          .eq('id', sessionUser.id)
+          .maybeSingle();
+      if (row == null) {
+        await signOut();
+        return;
+      }
+      final fresh = AppUser.fromJson(Map<String, dynamic>.from(row));
+      final wasAdmin = user!.role == UserRole.admin;
+      if (!fresh.isActive || (wasAdmin && fresh.role != UserRole.admin)) {
+        await signOut();
+        error = 'Your session is no longer active.';
+        notifyListeners();
+        return;
+      }
+      user = fresh;
+      await LocalCache.saveProfile(user);
+      notifyListeners();
+    } catch (_) {}
+  }
+
   /// Stretch feature: Continue as visitor (browse, search, navigate, Ask Navigator).
   Future<String?> continueAsVisitor({String? universityId}) async {
     if (universityId != null) {
@@ -452,12 +1167,10 @@ class AuthController extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final sb = _trySupabase();
+      final sb = _useFakeAuth ? null : _trySupabase();
       if (sb != null) {
         try {
-          final res = await sb.auth.signInAnonymously(
-            data: <String, dynamic>{'university_id': uni.id},
-          );
+          final res = await sb.auth.signInAnonymously();
           if (res.user != null) {
             user = AppUser(
               id: 'visitor-${res.user!.id}',
@@ -497,12 +1210,16 @@ class AuthController extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final sb = _trySupabase();
-      await sb?.auth.signOut();
+      if (!_useFakeAuth) {
+        final sb = _trySupabase();
+        await sb?.auth.signOut();
+      }
     } catch (_) {
     } finally {
       user = null;
       status = AuthStatus.signedOut;
+      _lastTempPasswordUsed = null;
+      _isAal2Session = false;
       busy = false;
       await LocalCache.saveProfile(null);
       notifyListeners();
@@ -514,12 +1231,17 @@ class AuthController extends ChangeNotifier {
     final cleanEmail = email.trim();
     final emailErr = validateEmail(cleanEmail);
     if (emailErr != null) {
+      error = emailErr;
+      notifyListeners();
       return emailErr;
     }
     busy = true;
     error = null;
     notifyListeners();
     try {
+      if (_useFakeAuth) {
+        return null;
+      }
       final sb = _trySupabase();
       if (sb == null) return 'Authentication service is not initialized';
       await sb.auth.resetPasswordForEmail(

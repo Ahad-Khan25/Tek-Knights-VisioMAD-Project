@@ -5,7 +5,14 @@ enum LoadState { loading, ready, empty, error }
 
 enum UserRole { user, admin }
 
-enum AuthStatus { unknown, signedOut, signedIn }
+enum AuthStatus {
+  unknown,
+  signedOut,
+  signedIn,
+  needsPasswordChange,
+  needsMfaEnroll,
+  needsMfaVerify,
+}
 
 enum CaptureSource {
   gps,
@@ -261,6 +268,10 @@ class AppUser {
   final String? avatarUrl;
   final String universityId;
   final String universityName;
+  final bool mustChangePassword;
+  final bool isActive;
+  final DateTime? tempExpiresAt;
+  final String? orgName;
 
   const AppUser({
     required this.id,
@@ -270,9 +281,13 @@ class AppUser {
     this.avatarUrl,
     this.universityId = 'uni-fast-isb',
     this.universityName = 'FAST-NUCES Islamabad',
+    this.mustChangePassword = false,
+    this.isActive = true,
+    this.tempExpiresAt,
+    this.orgName,
   });
 
-  bool get isAdmin => role == UserRole.admin;
+  bool get isAdmin => role == UserRole.admin && isActive && !mustChangePassword;
 
   AppUser copyWith({
     String? id,
@@ -282,6 +297,10 @@ class AppUser {
     String? avatarUrl,
     String? universityId,
     String? universityName,
+    bool? mustChangePassword,
+    bool? isActive,
+    DateTime? tempExpiresAt,
+    String? orgName,
   }) {
     return AppUser(
       id: id ?? this.id,
@@ -291,6 +310,10 @@ class AppUser {
       avatarUrl: avatarUrl ?? this.avatarUrl,
       universityId: universityId ?? this.universityId,
       universityName: universityName ?? this.universityName,
+      mustChangePassword: mustChangePassword ?? this.mustChangePassword,
+      isActive: isActive ?? this.isActive,
+      tempExpiresAt: tempExpiresAt ?? this.tempExpiresAt,
+      orgName: orgName ?? this.orgName,
     );
   }
 
@@ -302,18 +325,28 @@ class AppUser {
         'avatar_url': avatarUrl,
         'university_id': universityId,
         'university_name': universityName,
+        'must_change_password': mustChangePassword,
+        'is_active': isActive,
+        if (tempExpiresAt != null)
+          'temp_expires_at': tempExpiresAt!.toIso8601String(),
+        if (orgName != null) 'org_name': orgName,
       };
 
   factory AppUser.fromJson(Map<String, dynamic> json) {
     final roleStr = (json['role'] as String?)?.toLowerCase() ?? 'user';
     String uniName =
-        (json['university_name'] ?? json['universityName'] ?? '').toString();
+        (json['university_name'] ??
+                json['universityName'] ??
+                json['org_name'] ??
+                '')
+            .toString();
     if (uniName.isEmpty && json['universities'] is Map) {
       uniName = ((json['universities'] as Map)['name'] ?? '').toString();
     }
     if (uniName.isEmpty) {
       uniName = 'FAST-NUCES Islamabad';
     }
+    final tempExpRaw = json['temp_expires_at'] ?? json['tempExpiresAt'];
     return AppUser(
       id: (json['id'] ?? '').toString(),
       email: (json['email'] ?? '').toString(),
@@ -325,6 +358,15 @@ class AppUser {
           (json['university_id'] ?? json['universityId'] ?? 'uni-fast-isb')
               .toString(),
       universityName: uniName,
+      mustChangePassword: (json['must_change_password'] ??
+              json['mustChangePassword'] ??
+              false) ==
+          true,
+      isActive: (json['is_active'] ?? json['isActive'] ?? true) != false,
+      tempExpiresAt: tempExpRaw != null
+          ? DateTime.tryParse(tempExpRaw.toString())
+          : null,
+      orgName: (json['org_name'] ?? json['orgName']) as String?,
     );
   }
 }

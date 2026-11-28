@@ -3,24 +3,11 @@
 -- Run this AFTER supabase/schema.sql in the Supabase SQL Editor.
 -- ============================================================================
 
--- 1. ADMIN ALLOWLIST (Uncomment and replace with your actual admin email(s))
--- Notice each admin email is bound to a specific university_id so an admin of
--- one university can NEVER modify another university's sections/locations/routes!
+-- 1. ADMIN PROVISIONING NOTE (Secure Admin Provisioning - Migration 003)
+-- Admins are NEVER seeded in SQL or self-registered.
+-- To provision a university admin account, run the support CLI:
+--   dart run tool/provision_admin.dart --email <official-email> --name "<Full Name>" --university "FAST-NUCES Islamabad Campus"
 --
-insert into public.admin_allowlist (email, university_id) values
-  ('khan.ahad.abdul.175@gmail.com', 'uni-fast-isb'),
-  ('adnanshahnawaz043@gmail.com', 'uni-nust-isb')
-on conflict (email) do update set university_id = excluded.university_id;
-
--- Promote existing profiles if these admin users already signed up before seed.sql ran:
-update public.profiles
-set role = 'admin', university_id = 'uni-fast-isb'
-where lower(email) = lower('khan.ahad.abdul.175@gmail.com');
-
-update public.profiles
-set role = 'admin', university_id = 'uni-nust-isb'
-where lower(email) = lower('adnanshahnawaz043@gmail.com');
-
 -- 2. Seed Universities
 insert into public.universities (id, name, short_name, domain, center_lat, center_lng)
 values
