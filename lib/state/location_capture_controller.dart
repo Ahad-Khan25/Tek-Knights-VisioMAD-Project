@@ -12,7 +12,6 @@ import '../core/constants.dart';
 import '../core/geo_utils.dart';
 import '../core/location_parser.dart';
 import '../data/local_cache.dart';
-import '../data/models.dart';
 import 'controllers.dart';
 
 /// Controller for "Capture Location" (admin on-site GPS capture + multi-format import).
@@ -108,8 +107,15 @@ class LocationCaptureController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   Future<void> _initOutbox() async {
-    pending = await LocalCache.loadPendingCaptures();
-    notifyListeners();
+    final loaded = await LocalCache.loadPendingCaptures();
+    if (loaded.isNotEmpty) {
+      final existingIds = pending.map((p) => p.id).toSet();
+      pending = <PendingCapture>[
+        ...pending,
+        ...loaded.where((p) => !existingIds.contains(p.id)),
+      ];
+      notifyListeners();
+    }
     _outboxTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       if (pending.isNotEmpty) {
         syncPendingOutbox();
@@ -361,15 +367,16 @@ class LocationCaptureController extends ChangeNotifier {
   }
 
   Future<void> openAppSettings() async {
-    try {
-      await Geolocator.openAppSettings();
-    } catch (_) {}
+    await LocationAccessHelper.openAppSettings();
   }
 
   Future<void> openLocationSettings() async {
-    try {
-      await Geolocator.openLocationSettings();
-    } catch (_) {}
+    await LocationAccessHelper.openLocationSettings();
+  }
+
+  /// Opens the best mobile settings page (GPS settings if services are off, else App permissions).
+  Future<void> openMobileLocationSettings() async {
+    await LocationAccessHelper.openBestSettings(permission);
   }
 
   Future<void> requestPreciseLocation() async {

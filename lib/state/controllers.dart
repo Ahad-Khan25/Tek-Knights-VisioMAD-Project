@@ -6,10 +6,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/config.dart';
 import '../core/geo_utils.dart';
+import '../core/location_access.dart';
 import '../data/fake_seed.dart';
 import '../data/local_cache.dart';
 import '../data/models.dart';
 
+export '../core/location_access.dart';
 export '../data/models.dart';
 export 'location_capture_controller.dart';
 
@@ -475,8 +477,8 @@ class AuthController extends ChangeNotifier {
 // 2. SectionsController
 // ============================================================================
 class SectionsController extends ChangeNotifier {
-  LoadState state = LoadState.loading;
-  List<Section> _allSections = <Section>[];
+  LoadState state = LoadState.ready;
+  List<Section> _allSections = FakeSeedData.sections;
   bool offline = false;
   String _activeUniversityId = 'uni-fast-isb';
 
@@ -736,8 +738,8 @@ class SectionsController extends ChangeNotifier {
 // 3. LocationsController
 // ============================================================================
 class LocationsController extends ChangeNotifier {
-  LoadState state = LoadState.loading;
-  List<Location> _allLocations = <Location>[];
+  LoadState state = LoadState.ready;
+  List<Location> _allLocations = FakeSeedData.locations;
   bool offline = false;
   String _activeUniversityId = 'uni-fast-isb';
 
@@ -1090,14 +1092,30 @@ class RoutesController extends ChangeNotifier {
   List<Waypoint> recorded = <Waypoint>[];
   bool offline = false;
   String _activeUniversityId = 'uni-fast-isb';
+  LocPermission locationPermission = LocPermission.unknown;
+  String? permissionMessage;
 
-  final Map<String, RouteInfo> _routesByLocationId = <String, RouteInfo>{};
+  final Map<String, RouteInfo> _routesByLocationId =
+      Map<String, RouteInfo>.from(FakeSeedData.routesByLocationId);
   StreamSubscription<Position>? _gpsSub;
   RealtimeChannel? _channel;
   final void Function(String locationId, bool hasRoute)? onRouteChanged;
 
   RoutesController({this.onRouteChanged}) {
     _init();
+  }
+
+  /// Opens phone settings (Location settings if GPS is off, else App settings).
+  Future<void> openMobileLocationSettings() async {
+    await LocationAccessHelper.openBestSettings(locationPermission);
+  }
+
+  Future<void> openAppSettings() async {
+    await LocationAccessHelper.openAppSettings();
+  }
+
+  Future<void> openLocationSettings() async {
+    await LocationAccessHelper.openLocationSettings();
   }
 
   void setActiveUniversity(String universityId) {
@@ -1267,18 +1285,16 @@ class RoutesController extends ChangeNotifier {
     if (isRecording) return null;
 
     try {
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        return 'Location services are disabled. Please enable GPS or add waypoints manually.';
-      }
+      final access = await LocationAccessHelper.checkAndRequest(
+        requestPreciseIfReduced: true,
+      );
+      locationPermission = access.permission;
+      permissionMessage = access.message;
+      notifyListeners();
 
-      LocationPermission perm = await Geolocator.checkPermission();
-      if (perm == LocationPermission.denied) {
-        perm = await Geolocator.requestPermission();
-      }
-      if (perm == LocationPermission.denied ||
-          perm == LocationPermission.deniedForever) {
-        return 'Location permission denied. You can still tap the map to place waypoints manually.';
+      if (!access.isGranted) {
+        return access.message ??
+            'Location access is required to record a GPS route. Please enable location access in your phone settings.';
       }
 
       isRecording = true;
@@ -1394,6 +1410,8 @@ class NavigationController extends ChangeNotifier {
   NavState nav = const NavState();
   Location? destination;
   StartPoint? activeStartPoint;
+  LocPermission locationPermission = LocPermission.unknown;
+  String? permissionMessage;
 
   final RoutesController _routesController;
   StreamSubscription<Position>? _posSub;
@@ -1402,6 +1420,38 @@ class NavigationController extends ChangeNotifier {
   RouteInfo? _activeRoute;
 
   NavigationController(this._routesController);
+
+  bool get needsLocationAccess =>
+      locationPermission == LocPermission.servicesOff ||
+      locationPermission == LocPermission.denied ||
+      locationPermission == LocPermission.deniedForever;
+
+  /// Re-prompts the user for location permission, or if GPS/permission is blocked,
+  /// opens the appropriate mobile settings page and retries navigation.
+  Future<bool> requestOrOpenLocationSettings() async {
+    final access = await LocationAccessHelper.checkAndRequest();
+    locationPermission = access.permission;
+    permissionMessage = access.message;
+    notifyListeners();
+
+    if (access.isGranted) {
+      if (destination != null) {
+        await start(destination!, const StartPoint.current());
+      }
+      return true;
+    }
+
+    await LocationAccessHelper.openBestSettings(access.permission);
+    return false;
+  }
+
+  Future<void> openAppSettings() async {
+    await LocationAccessHelper.openAppSettings();
+  }
+
+  Future<void> openLocationSettings() async {
+    await LocationAccessHelper.openLocationSettings();
+  }
 
   Future<void> start(Location destination, StartPoint start) async {
     _stopStreams();
@@ -1454,24 +1504,18 @@ class NavigationController extends ChangeNotifier {
 
   Future<(LatLng?, String?)> _tryAcquireGpsPosition() async {
     try {
-      final enabled = await Geolocator.isLocationServiceEnabled();
-      if (!enabled) {
+      final access = await LocationAccessHelper.checkAndRequest();
+      locationPermission = access.permission;
+      permissionMessage = access.message;
+
+      if (!access.isGranted) {
         return (
           null,
-          'GPS is turned off. Showing route from Main Gate — choose a Starting point or tap Simulate.',
+          access.message ??
+              'Location access is required for live GPS guidance. Please allow location access or tap "Open Settings" to enable it.',
         );
       }
-      LocationPermission perm = await Geolocator.checkPermission();
-      if (perm == LocationPermission.denied) {
-        perm = await Geolocator.requestPermission();
-      }
-      if (perm == LocationPermission.denied ||
-          perm == LocationPermission.deniedForever) {
-        return (
-          null,
-          'Location permission denied. Showing route from Main Gate — pick a Starting point or use Simulation.',
-        );
-      }
+
       final pos = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
@@ -1482,7 +1526,7 @@ class NavigationController extends ChangeNotifier {
     } catch (_) {
       return (
         null,
-        'Live GPS signal unavailable indoors. Showing route from Main Gate — tap Simulate to preview.',
+        'Live GPS signal unavailable indoors. Showing route from Main Gate — tap Simulate or enable GPS outdoors.',
       );
     }
   }

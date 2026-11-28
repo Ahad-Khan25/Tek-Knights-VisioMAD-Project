@@ -687,7 +687,6 @@ class LocationParser {
   // ---------------------------------------------------------------------------
 
   static const String _olcAlphabet = '23456789CFGHJMPQRVWX';
-  static const List<int> _pairResolutions = <int>[20, 1];
 
   LocationParseResult? _tryParsePlusCode(String input) {
     // Match the first token that looks like a Plus Code (contains '+')

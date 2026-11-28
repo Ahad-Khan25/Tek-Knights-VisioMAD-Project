@@ -49,6 +49,11 @@
 	<string>Campus Navigator needs your location to guide you to lecture rooms, labs, and campus facilities.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Campus Navigator needs your location to guide you along campus routes and record paths.</string>
+	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+	<dict>
+		<key>CampusCapture</key>
+		<string>Campus Navigator needs temporary precise GPS accuracy (within 5-15 meters) to pin exact building entrances on the campus map.</string>
+	</dict>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

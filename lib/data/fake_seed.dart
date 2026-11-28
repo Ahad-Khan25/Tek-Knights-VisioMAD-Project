@@ -523,6 +523,28 @@ class FakeSeedData {
   }) answerFromLocalKnowledge(String question, {required bool isAdmin}) {
     final q = question.toLowerCase().trim();
 
+    if (q.contains('google map') ||
+        q.contains('maps link') ||
+        q.contains('paste link') ||
+        q.contains('short link') ||
+        q.contains('plus code') ||
+        q.contains('capture location') ||
+        q.contains('on-site')) {
+      return (
+        answer:
+            'Admins can add or update a **Location** using **Capture Location** in 4 ways:\n'
+            '1. **Paste a Google Maps Link**: Open **Capture Location -> Paste link**, tap **Paste from clipboard** (supports `maps.app.goo.gl` short links, full place pin links, Apple Maps, OpenStreetMap, and Waze), then tap **Resolve**.\n'
+            '2. **My Location (On-Site GPS)**: Stand outdoors near the building entrance, wait for the green accuracy meter (`<= 15 m`), and tap **Capture here** to average 10 seconds of GPS fixes for an **On-site verified** badge.\n'
+            '3. **Coordinates or Plus Code**: Paste decimal (`33.6844, 73.0479`), DMS (`33°41\'03.8"N 73°02\'52.4"E`), `geo:` URI, or a Plus Code (`8J2VXMV6+4G`).\n'
+            '4. **Pick on Map**: Drag or tap the pin directly on the campus map, fill in the **Section** and room details, and tap **Save location**.',
+        sources: <String>[
+          'Admin Capture Location Guide',
+          'Admin Management Guide',
+        ],
+        suggestEscalation: false,
+      );
+    }
+
     if (q.contains('navigate') ||
         q.contains('direction') ||
         q.contains('route') && !q.contains('record')) {
