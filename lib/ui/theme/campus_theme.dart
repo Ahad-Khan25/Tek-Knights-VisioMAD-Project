@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import '../../data/models.dart';
 
@@ -788,139 +790,109 @@ class LocationStatusBadges extends StatelessWidget {
   }
 }
 
-/// Floating Pill Bottom Navigation Bar (`< 600dp`) from `06_user_home` & `17_admin_dashboard`.
+/// Wavy Center-Hump Floating Pill Bottom Navigation Bar matching the reference UI:
+/// - Smooth curved center wave hump (`_WavyCenterHumpNavPainter`) in both Light
+///   (`#FFFFFF`) and Dark (`#1E1F28`) themes
+/// - 2 icon tabs on the left, 1 glowing purple center `+` orb, 2 icon tabs on the right
+/// - Light mode center orb: vibrant violet-purple gradient fill (`#7346FF` -> `#9055A2`)
+///   with a crisp white `+` icon and a ring of 16 tiny purple dots around it
+/// - Dark mode center orb: dark circular fill (`#23242F`) with a glowing neon-purple
+///   border ring (`#855BFF`) and a purple `+` icon
+/// - Active tab icon: solid dark/white icon with a glowing purple dot (`5.5px`)
+///   directly underneath it.
 class FloatingPillNavBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
   final List<({IconData icon, String label, int badgeCount})> items;
+  final VoidCallback? onCenterActionTap;
+  final IconData centerIcon;
+  final String? centerTooltip;
 
   const FloatingPillNavBar({
     super.key,
     required this.currentIndex,
     required this.onTap,
     required this.items,
+    this.onCenterActionTap,
+    this.centerIcon = Icons.add_rounded,
+    this.centerTooltip,
   });
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final has5Items = items.length >= 5 && onCenterActionTap == null;
+
+    // Map items into left-2, center orb, right-2
+    final leftIndices = has5Items ? const <int>[0, 1] : const <int>[0, 1];
+    final rightIndices =
+        has5Items ? const <int>[3, 4] : const <int>[2, 3];
+    final centerSelected = has5Items && currentIndex == 2;
+
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-        child: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: isDark
-                ? CampusColors.prussianBlue
-                : CampusColors.lightSurfaceCard,
-            borderRadius: BorderRadius.circular(999),
-            border: isDark
-                ? Border.all(
-                    color: CampusColors.lilac.withValues(alpha: 0.35),
-                  )
-                : null,
-            boxShadow: const <BoxShadow>[
-              BoxShadow(
-                color: Color(0x242E294E),
-                blurRadius: 24,
-                offset: Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: List<Widget>.generate(items.length, (index) {
-              final item = items[index];
-              final selected = index == currentIndex;
-              return Flexible(
-                flex: selected ? 2 : 1,
-                child: InkWell(
-                  onTap: () => onTap(index),
-                  borderRadius: BorderRadius.circular(999),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
-                    curve: Curves.easeOut,
-                    constraints: const BoxConstraints(minHeight: 48),
-                    padding: EdgeInsets.symmetric(
-                      horizontal: selected ? 14 : 10,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? CampusColors.amethyst
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      alignment: Alignment.center,
-                      children: <Widget>[
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: <Widget>[
-                                Icon(
-                                  item.icon,
-                                  size: selected ? 20 : 23,
-                                  color: selected
-                                      ? CampusColors.onAmethyst
-                                      : (isDark
-                                          ? CampusColors.darkOnSurfaceMuted
-                                          : CampusColors.blueSlate),
-                                ),
-                                if (selected) ...<Widget>[
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      item.label,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: CampusColors.onAmethyst,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            if (selected) ...<Widget>[
-                              const SizedBox(height: 3),
-                              Container(
-                                width: 4,
-                                height: 4,
-                                decoration: const BoxDecoration(
-                                  color: CampusColors.onAmethyst,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        if (item.badgeCount > 0)
-                          Positioned(
-                            top: -2,
-                            right: selected ? 0 : 4,
-                            child: Container(
-                              width: 10,
-                              height: 10,
-                              decoration: const BoxDecoration(
-                                color: CampusColors.error,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: SizedBox(
+            height: 76,
+            child: CustomPaint(
+              painter: _WavyCenterHumpNavPainter(isDark: isDark),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: <Widget>[
+                    // Left 2 icons
+                    for (final idx in leftIndices)
+                      if (idx < items.length)
+                        Expanded(
+                          child: _WavyNavBarIconSlot(
+                            item: items[idx],
+                            selected: currentIndex == idx,
+                            isDark: isDark,
+                            onTap: () => onTap(idx),
                           ),
-                      ],
+                        ),
+
+                    // Center Glowing Purple Orb inside the raised wave hump
+                    SizedBox(
+                      width: 72,
+                      height: 76,
+                      child: Center(
+                        child: _GlowingCenterOrbButton(
+                          isDark: isDark,
+                          selected: centerSelected,
+                          icon: centerIcon,
+                          tooltip: centerTooltip ??
+                              (has5Items ? items[2].label : 'Quick Action'),
+                          onTap: () {
+                            if (onCenterActionTap != null) {
+                              onCenterActionTap!();
+                            } else if (has5Items) {
+                              onTap(2);
+                            }
+                          },
+                        ),
+                      ),
                     ),
-                  ),
+
+                    // Right 2 icons
+                    for (final idx in rightIndices)
+                      if (idx < items.length)
+                        Expanded(
+                          child: _WavyNavBarIconSlot(
+                            item: items[idx],
+                            selected: currentIndex == idx,
+                            isDark: isDark,
+                            onTap: () => onTap(idx),
+                          ),
+                        ),
+                  ],
                 ),
-              );
-            }),
+              ),
+            ),
           ),
         ),
       ),
@@ -928,7 +900,276 @@ class FloatingPillNavBar extends StatelessWidget {
   }
 }
 
+class _WavyNavBarIconSlot extends StatelessWidget {
+  final ({IconData icon, String label, int badgeCount}) item;
+  final bool selected;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  const _WavyNavBarIconSlot({
+    required this.item,
+    required this.selected,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final activeColor = isDark ? Colors.white : const Color(0xFF1E1F28);
+    final inactiveColor =
+        isDark ? const Color(0xFF9C9DAE) : const Color(0xFF3E3F4D);
+    const dotColor = Color(0xFF7B4DFF);
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: item.label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 10, bottom: 4),
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: <Widget>[
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Icon(
+                    item.icon,
+                    size: 24,
+                    color: selected ? activeColor : inactiveColor,
+                  ),
+                  const SizedBox(height: 5),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: selected ? 5.5 : 0,
+                    height: selected ? 5.5 : 0,
+                    decoration: const BoxDecoration(
+                      color: dotColor,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ],
+              ),
+              if (item.badgeCount > 0)
+                Positioned(
+                  top: 2,
+                  right: 14,
+                  child: Container(
+                    width: 9,
+                    height: 9,
+                    decoration: const BoxDecoration(
+                      color: CampusColors.error,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GlowingCenterOrbButton extends StatelessWidget {
+  final bool isDark;
+  final bool selected;
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  const _GlowingCenterOrbButton({
+    required this.isDark,
+    required this.selected,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: SizedBox(
+          width: 64,
+          height: 64,
+          child: CustomPaint(
+            painter: _CenterOrbHaloPainter(isDark: isDark),
+            child: Center(
+              child: Container(
+                width: 46,
+                height: 46,
+                decoration: isDark
+                    ? BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0xFF21222C),
+                        border: Border.all(
+                          color: const Color(0xFF7E57FF),
+                          width: 2.2,
+                        ),
+                        boxShadow: <BoxShadow>[
+                          BoxShadow(
+                            color:
+                                const Color(0xFF7E57FF).withValues(alpha: 0.45),
+                            blurRadius: 14,
+                            spreadRadius: 1,
+                          ),
+                        ],
+                      )
+                    : BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: <Color>[
+                            Color(0xFF8E64FF),
+                            Color(0xFF6938FB),
+                          ],
+                        ),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.65),
+                          width: 1.5,
+                        ),
+                        boxShadow: <BoxShadow>[
+                          BoxShadow(
+                            color:
+                                const Color(0xFF7346FF).withValues(alpha: 0.36),
+                            blurRadius: 14,
+                            offset: const Offset(0, 5),
+                          ),
+                        ],
+                      ),
+                child: Icon(
+                  icon,
+                  size: 25,
+                  color: isDark ? const Color(0xFF8E68FF) : Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CenterOrbHaloPainter extends CustomPainter {
+  final bool isDark;
+
+  const _CenterOrbHaloPainter({required this.isDark});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (isDark) return;
+    // Delicate ring of 16 tiny purple dots around the light-mode center orb
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width * 0.45;
+    final dotPaint = Paint()
+      ..color = const Color(0xFF7B4DFF).withValues(alpha: 0.45)
+      ..style = PaintingStyle.fill;
+
+    const dotCount = 16;
+    for (int i = 0; i < dotCount; i++) {
+      final angle = (i * 2 * math.pi) / dotCount;
+      final offset = Offset(
+        center.dx + radius * math.cos(angle),
+        center.dy + radius * math.sin(angle),
+      );
+      canvas.drawCircle(offset, 1.15, dotPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CenterOrbHaloPainter oldDelegate) =>
+      oldDelegate.isDark != isDark;
+}
+
+class _WavyCenterHumpNavPainter extends CustomPainter {
+  final bool isDark;
+
+  const _WavyCenterHumpNavPainter({required this.isDark});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    const topY = 12.0; // Normal pill top edge; center hump rises to y = 1.0
+    final pillH = h - topY;
+    final r = pillH / 2;
+    final cx = w / 2;
+
+    final path = Path()
+      ..moveTo(r, topY)
+      ..lineTo(cx - 64, topY)
+      // Smooth wave dip then raised center hump
+      ..cubicTo(
+        cx - 38,
+        topY + 2.5,
+        cx - 28,
+        1.0,
+        cx,
+        1.0,
+      )
+      ..cubicTo(
+        cx + 28,
+        1.0,
+        cx + 38,
+        topY + 2.5,
+        cx + 64,
+        topY,
+      )
+      ..lineTo(w - r, topY)
+      ..arcToPoint(
+        Offset(w - r, h),
+        radius: Radius.circular(r),
+        clockwise: true,
+      )
+      ..lineTo(r, h)
+      ..arcToPoint(
+        Offset(r, topY),
+        radius: Radius.circular(r),
+        clockwise: true,
+      )
+      ..close();
+
+    // Soft ambient shadow
+    canvas.drawShadow(
+      path,
+      isDark
+          ? Colors.black.withValues(alpha: 0.65)
+          : const Color(0xFF2E294E).withValues(alpha: 0.22),
+      14,
+      true,
+    );
+
+    final fillPaint = Paint()
+      ..color = isDark ? const Color(0xFF1F2029) : Colors.white
+      ..style = PaintingStyle.fill;
+    canvas.drawPath(path, fillPaint);
+
+    final borderPaint = Paint()
+      ..color = isDark
+          ? Colors.white.withValues(alpha: 0.08)
+          : const Color(0xFFE9E2F4)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+    canvas.drawPath(path, borderPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _WavyCenterHumpNavPainter oldDelegate) =>
+      oldDelegate.isDark != isDark;
+}
+
 /// Left NavigationRail (`>= 600dp` tablet/desktop layout from `29a_tablet_home`).
+/// Scrollable vertically so landscape screens never overflow.
 class TabletNavigationRail extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
@@ -962,102 +1203,99 @@ class TabletNavigationRail extends StatelessWidget {
         ),
       ),
       child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 20),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 16),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
-              Column(
-                children: <Widget>[
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: CampusColors.amethyst,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Text(
-                      'CN',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: CampusColors.onAmethyst,
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: CampusColors.amethyst,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                alignment: Alignment.center,
+                child: const Text(
+                  'CN',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: CampusColors.onAmethyst,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              ...List<Widget>.generate(items.length, (index) {
+                final item = items[index];
+                final selected = index == currentIndex;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: InkWell(
+                    onTap: () => onTap(index),
+                    borderRadius: BorderRadius.circular(999),
+                    child: Container(
+                      width: 68,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? CampusColors.amethyst
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        alignment: Alignment.center,
+                        children: <Widget>[
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Icon(
+                                item.icon,
+                                size: 22,
+                                color: selected
+                                    ? CampusColors.onAmethyst
+                                    : (isDark
+                                        ? CampusColors.darkOnSurfaceMuted
+                                        : CampusColors.blueSlate),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                item.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                  color: selected
+                                      ? CampusColors.onAmethyst
+                                      : (isDark
+                                          ? CampusColors.darkOnSurfaceMuted
+                                          : CampusColors.blueSlate),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (item.badgeCount > 0)
+                            Positioned(
+                              top: -2,
+                              right: 10,
+                              child: Container(
+                                width: 10,
+                                height: 10,
+                                decoration: const BoxDecoration(
+                                  color: CampusColors.error,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  ...List<Widget>.generate(items.length, (index) {
-                    final item = items[index];
-                    final selected = index == currentIndex;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: InkWell(
-                        onTap: () => onTap(index),
-                        borderRadius: BorderRadius.circular(999),
-                        child: Container(
-                          width: 68,
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          decoration: BoxDecoration(
-                            color: selected
-                                ? CampusColors.amethyst
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            alignment: Alignment.center,
-                            children: <Widget>[
-                              Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  Icon(
-                                    item.icon,
-                                    size: 22,
-                                    color: selected
-                                        ? CampusColors.onAmethyst
-                                        : (isDark
-                                            ? CampusColors.darkOnSurfaceMuted
-                                            : CampusColors.blueSlate),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    item.label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w500,
-                                      color: selected
-                                          ? CampusColors.onAmethyst
-                                          : (isDark
-                                              ? CampusColors.darkOnSurfaceMuted
-                                              : CampusColors.blueSlate),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (item.badgeCount > 0)
-                                Positioned(
-                                  top: -2,
-                                  right: 10,
-                                  child: Container(
-                                    width: 10,
-                                    height: 10,
-                                    decoration: const BoxDecoration(
-                                      color: CampusColors.error,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-                ],
-              ),
+                );
+              }),
+              const SizedBox(height: 8),
               InkWell(
                 onTap: onAvatarTap,
                 borderRadius: BorderRadius.circular(999),

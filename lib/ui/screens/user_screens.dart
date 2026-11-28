@@ -35,7 +35,7 @@ class _UserShellScreenState extends State<UserShellScreen> {
     final auth = context.watch<AuthController>();
     final support = context.watch<SupportController>();
     final prefs = context.watch<UiPreferencesController>();
-    final isTablet = MediaQuery.of(context).size.width >= 600;
+    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 600;
 
     final navItems = <({IconData icon, String label, int badgeCount})>[
       (
@@ -44,14 +44,14 @@ class _UserShellScreenState extends State<UserShellScreen> {
         badgeCount: 0,
       ),
       (
-        icon: Icons.grid_view_rounded,
-        label: prefs.tr('Browse', 'Browse'),
-        badgeCount: 0,
-      ),
-      (
         icon: Icons.chat_bubble_outline_rounded,
         label: prefs.tr(AppTerms.messages, 'Paighamat'),
         badgeCount: support.totalUnread,
+      ),
+      (
+        icon: Icons.grid_view_rounded,
+        label: prefs.tr('Browse', 'Browse'),
+        badgeCount: 0,
       ),
       (
         icon: Icons.person_outline_rounded,
@@ -62,11 +62,11 @@ class _UserShellScreenState extends State<UserShellScreen> {
 
     final pages = <Widget>[
       UserHomeTab(
-        onSeeAllSections: () => setState(() => _tabIndex = 1),
+        onSeeAllSections: () => setState(() => _tabIndex = 2),
         onOpenProfile: () => setState(() => _tabIndex = 3),
       ),
-      const UserBrowseTab(),
       const MessagesInboxTab(),
+      const UserBrowseTab(),
       const ProfileTab(),
     ];
 
@@ -97,6 +97,9 @@ class _UserShellScreenState extends State<UserShellScreen> {
               currentIndex: _tabIndex,
               onTap: (i) => setState(() => _tabIndex = i),
               items: navItems,
+              centerIcon: Icons.add_rounded,
+              centerTooltip: AppTerms.askNavigator,
+              onCenterActionTap: () => AskNavigatorSheet.show(context),
             ),
           ),
         ],
@@ -807,8 +810,8 @@ class _EmptySectionPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
@@ -1093,47 +1096,50 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
               Expanded(
                 child: results.isEmpty
                     ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Container(
-                              width: 72,
-                              height: 72,
-                              decoration: BoxDecoration(
-                                color: CampusColors.lavenderVeil,
-                                borderRadius: BorderRadius.circular(20),
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Container(
+                                width: 72,
+                                height: 72,
+                                decoration: BoxDecoration(
+                                  color: CampusColors.lavenderVeil,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: const Icon(
+                                  Icons.search_off_rounded,
+                                  size: 36,
+                                  color: CampusColors.amethyst,
+                                ),
                               ),
-                              child: const Icon(
-                                Icons.search_off_rounded,
-                                size: 36,
-                                color: CampusColors.amethyst,
+                              const SizedBox(height: 14),
+                              Text(
+                                "No results for '${_query.trim()}'",
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.titleMedium,
                               ),
-                            ),
-                            const SizedBox(height: 14),
-                            Text(
-                              "No results for '${_query.trim()}'",
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              prefs.tr(
-                                'Check spelling, search by building/teacher name, or ask Navigator.',
-                                'Naam check karein ya Ask Navigator se madad lein.',
+                              const SizedBox(height: 6),
+                              Text(
+                                prefs.tr(
+                                  'Check spelling, search by building/teacher name, or ask Navigator.',
+                                  'Naam check karein ya Ask Navigator se madad lein.',
+                                ),
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodySmall,
                               ),
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            const SizedBox(height: 16),
-                            FilledButton.tonalIcon(
-                              onPressed: () => AskNavigatorSheet.show(context),
-                              icon: const Icon(
-                                Icons.auto_awesome_rounded,
-                                size: 18,
+                              const SizedBox(height: 16),
+                              FilledButton.tonalIcon(
+                                onPressed: () => AskNavigatorSheet.show(context),
+                                icon: const Icon(
+                                  Icons.auto_awesome_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text(AppTerms.askNavigator),
                               ),
-                              label: const Text(AppTerms.askNavigator),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       )
                     : ListView.separated(

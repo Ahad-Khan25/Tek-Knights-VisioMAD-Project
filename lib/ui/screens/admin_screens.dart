@@ -35,21 +35,21 @@ class _AdminShellScreenState extends State<AdminShellScreen> {
     final auth = context.watch<AuthController>();
     final support = context.watch<SupportController>();
     final prefs = context.watch<UiPreferencesController>();
-    final isTablet = MediaQuery.of(context).size.width >= 600;
+    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 600;
 
     final navItems = <({IconData icon, String label, int badgeCount})>[
       (
-        icon: Icons.dashboard_rounded,
+        icon: Icons.home_rounded,
         label: prefs.tr('Dashboard', 'Dashboard'),
         badgeCount: 0,
       ),
       (
-        icon: Icons.category_rounded,
+        icon: Icons.grid_view_rounded,
         label: prefs.tr(AppTerms.sections, 'Hissay'),
         badgeCount: 0,
       ),
       (
-        icon: Icons.location_on_rounded,
+        icon: Icons.add_rounded,
         label: prefs.tr(AppTerms.locations, 'Maqamat'),
         badgeCount: 0,
       ),
@@ -1422,7 +1422,9 @@ class _AdminCaptureLocationScreenState
     setState(() => _saveError = null);
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    final pt = captureCtrl.point;
+    final pt = captureCtrl.point ??
+        await captureCtrl.ensurePointFromLiveOrCurrentGps();
+    if (!context.mounted) return;
     if (pt == null) {
       setState(
         () => _saveError =
@@ -1705,14 +1707,23 @@ class _AdminCaptureLocationScreenState
                             prefs.tr('Coordinates Preview', 'Coordinates Preview'),
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
-                          Text(
-                            currentPoint != null
-                                ? '${currentPoint.lat.toStringAsFixed(5)}°, ${currentPoint.lng.toStringAsFixed(5)}°'
-                                : 'Tap map or capture above',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: CampusColors.amethyst,
+                          Flexible(
+                            child: Text(
+                              currentPoint != null
+                                  ? '✓ ${currentPoint.lat.toStringAsFixed(5)}°, ${currentPoint.lng.toStringAsFixed(5)}°'
+                                  : (captureCtrl.livePosition != null
+                                      ? '✓ ${captureCtrl.livePosition!.latitude.toStringAsFixed(5)}°, ${captureCtrl.livePosition!.longitude.toStringAsFixed(5)}°'
+                                      : 'Tap map or capture above'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: (currentPoint != null ||
+                                        captureCtrl.livePosition != null)
+                                    ? CampusColors.success
+                                    : CampusColors.amethyst,
+                              ),
                             ),
                           ),
                         ],

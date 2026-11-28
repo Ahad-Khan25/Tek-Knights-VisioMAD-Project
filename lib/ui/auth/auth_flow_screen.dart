@@ -979,14 +979,22 @@ class _SheetAuthScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final screenHeight = MediaQuery.sizeOf(context).height;
-    final headerSpacer = (screenHeight * 0.025).clamp(4.0, 22.0);
+    final isLandscape = screenHeight < 480;
+    final headerSpacer =
+        isLandscape ? 2.0 : (screenHeight * 0.025).clamp(4.0, 22.0);
+    final showCardMargin = isWide && !isLandscape;
 
     return SafeArea(
       bottom: false,
       child: Column(
         children: <Widget>[
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 6, 16, 4),
+            padding: EdgeInsets.fromLTRB(
+              10,
+              isLandscape ? 2 : 6,
+              16,
+              isLandscape ? 2 : 4,
+            ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: <Widget>[
@@ -994,7 +1002,7 @@ class _SheetAuthScaffold extends StatelessWidget {
                   key: const Key('auth_back_button'),
                   onPressed: onBack,
                   style: TextButton.styleFrom(
-                    minimumSize: const Size(76, 48),
+                    minimumSize: const Size(76, 44),
                     foregroundColor: CampusColors.spaceIndigo,
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                   ),
@@ -1017,11 +1025,12 @@ class _SheetAuthScaffold extends StatelessWidget {
           Expanded(
             child: Container(
               width: double.infinity,
-              margin:
-                  isWide ? const EdgeInsets.only(bottom: 24) : EdgeInsets.zero,
+              margin: showCardMargin
+                  ? const EdgeInsets.only(bottom: 24)
+                  : EdgeInsets.zero,
               decoration: BoxDecoration(
                 color: CampusColors.lightSurface,
-                borderRadius: isWide
+                borderRadius: showCardMargin
                     ? BorderRadius.circular(28)
                     : const BorderRadius.vertical(top: Radius.circular(28)),
                 boxShadow: <BoxShadow>[
@@ -1033,15 +1042,16 @@ class _SheetAuthScaffold extends StatelessWidget {
                 ],
               ),
               child: ClipRRect(
-                borderRadius: isWide
+                borderRadius: showCardMargin
                     ? BorderRadius.circular(28)
                     : const BorderRadius.vertical(top: Radius.circular(28)),
                 child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: EdgeInsets.fromLTRB(
                     20,
-                    22,
+                    isLandscape ? 16 : 22,
                     20,
                     24 + MediaQuery.paddingOf(context).bottom,
                   ),

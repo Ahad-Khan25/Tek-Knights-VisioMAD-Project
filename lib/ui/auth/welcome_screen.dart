@@ -39,12 +39,13 @@ class WelcomeScreen extends StatelessWidget {
         builder: (context, constraints) {
           final availH = maxHeight ?? constraints.maxHeight;
           final compact = availH < 680;
-          final illustrationSize = (availH * 0.28).clamp(150.0, 250.0);
+          final illustrationSize = (availH * 0.28).clamp(96.0, 250.0);
 
           return SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
             padding: EdgeInsets.symmetric(
               horizontal: 20,
-              vertical: compact ? 12 : 20,
+              vertical: compact ? 10 : 20,
             ),
             child: ConstrainedBox(
               constraints: BoxConstraints(
