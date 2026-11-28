@@ -1,6 +1,173 @@
 import 'dart:math' as math;
 import 'package:latlong2/latlong.dart';
 import '../data/models.dart';
+import 'constants.dart';
+
+/// A single raw GPS fix sample collected during on-site location capture.
+class Fix {
+  final double lat;
+  final double lng;
+  final double accuracyM;
+  final DateTime timestamp;
+  final bool isMocked;
+
+  const Fix({
+    required this.lat,
+    required this.lng,
+    required this.accuracyM,
+    required this.timestamp,
+    this.isMocked = false,
+  });
+
+  LatLng get latLng => LatLng(lat, lng);
+}
+
+/// The result of filtering and inverse-variance weighting a window of [Fix]es.
+class AveragedFix {
+  final double lat;
+  final double lng;
+  final double accuracyM;
+  final int usedSamples;
+  final int totalSamples;
+  final bool isMocked;
+
+  const AveragedFix({
+    required this.lat,
+    required this.lng,
+    required this.accuracyM,
+    required this.usedSamples,
+    required this.totalSamples,
+    this.isMocked = false,
+  });
+
+  LatLng get latLng => LatLng(lat, lng);
+}
+
+/// Pure function that filters stale/inaccurate/outlier GPS fixes and computes
+/// the `1 / accuracy^2` weighted average.
+///
+/// Rules:
+/// 1. Drop fixes older than [maxAge] (relative to [now] or the newest fix).
+/// 2. Drop fixes with accuracy worse than `2x` the best fix accuracy.
+/// 3. Drop spatial outliers farther than `2.5` sigma/MAD from the running median.
+/// 4. Require at least 3 usable fixes (otherwise returns `null`).
+/// 5. Result is the `1 / accuracy^2` weighted mean; reported accuracy is the
+///    best (minimum) of `(min Fix accuracy, weighted estimate)`.
+AveragedFix? averageFixes(
+  List<Fix> fixes, {
+  DateTime? now,
+  Duration maxAge = kMaxFixAge,
+}) {
+  if (fixes.length < 3) return null;
+
+  final anyMocked = fixes.any((f) => f.isMocked);
+
+  // Determine reference clock time (newest fix timestamp if `now` is omitted).
+  DateTime refTime = now ?? fixes.first.timestamp;
+  if (now == null) {
+    for (final f in fixes) {
+      if (f.timestamp.isAfter(refTime)) {
+        refTime = f.timestamp;
+      }
+    }
+  }
+
+  // Step 1: Drop invalid or stale fixes older than maxAge.
+  final fresh = fixes.where((f) {
+    if (f.lat.isNaN || f.lng.isNaN || f.accuracyM.isNaN) return false;
+    if (f.lat < -90.0 || f.lat > 90.0 || f.lng < -180.0 || f.lng > 180.0) {
+      return false;
+    }
+    if (f.accuracyM <= 0 || f.accuracyM > 10000) return false;
+    final age = refTime.difference(f.timestamp);
+    return age <= maxAge;
+  }).toList();
+
+  if (fresh.length < 3) return null;
+
+  // Step 2: Drop fixes with accuracy worse than 2x the best fix.
+  double bestAcc = fresh.first.accuracyM;
+  for (final f in fresh) {
+    if (f.accuracyM < bestAcc) bestAcc = f.accuracyM;
+  }
+  final maxAllowedAcc = bestAcc * 2.0;
+  final accFiltered =
+      fresh.where((f) => f.accuracyM <= maxAllowedAcc + 1e-6).toList();
+
+  if (accFiltered.length < 3) return null;
+
+  // Step 3: Compute running median of lat and lng, then reject outliers > 2.5 MAD/sigma.
+  double medianOf(List<double> values) {
+    final sorted = List<double>.from(values)..sort();
+    final mid = sorted.length ~/ 2;
+    if (sorted.length.isOdd) return sorted[mid];
+    return (sorted[mid - 1] + sorted[mid]) / 2.0;
+  }
+
+  final medLat = medianOf(accFiltered.map((f) => f.lat).toList());
+  final medLng = medianOf(accFiltered.map((f) => f.lng).toList());
+  final medCenter = LatLng(medLat, medLng);
+
+  final dists = accFiltered
+      .map((f) => GeoUtils.haversineDistance(medCenter, f.latLng))
+      .toList();
+  final medDist = medianOf(dists);
+  final absDevs = dists.map((d) => (d - medDist).abs()).toList();
+  final mad = 1.4826 * medianOf(absDevs);
+
+  final meanDist =
+      dists.fold<double>(0.0, (a, b) => a + b) / dists.length.toDouble();
+  final variance = dists.fold<double>(
+        0.0,
+        (sum, d) => sum + (d - meanDist) * (d - meanDist),
+      ) /
+      dists.length.toDouble();
+  final sigma = math.sqrt(variance);
+
+  // Use MAD when non-zero; fall back to sigma with a 1.5 m floor for identical points.
+  final dispersion = math.max(mad > 0.5 ? mad : sigma, 1.5);
+  final maxOutlierDist = medDist + 2.5 * dispersion;
+
+  final usable = <Fix>[];
+  for (int i = 0; i < accFiltered.length; i++) {
+    if (dists[i] <= maxOutlierDist) {
+      usable.add(accFiltered[i]);
+    }
+  }
+
+  if (usable.length < 3) return null;
+
+  // Step 4: 1 / accuracy^2 weighted mean.
+  double weightSum = 0.0;
+  double weightedLatSum = 0.0;
+  double weightedLngSum = 0.0;
+  double minUsableAcc = usable.first.accuracyM;
+
+  for (final f in usable) {
+    final clampedAcc = math.max(f.accuracyM, 0.5);
+    final w = 1.0 / (clampedAcc * clampedAcc);
+    weightSum += w;
+    weightedLatSum += w * f.lat;
+    weightedLngSum += w * f.lng;
+    if (f.accuracyM < minUsableAcc) {
+      minUsableAcc = f.accuracyM;
+    }
+  }
+
+  final finalLat = weightedLatSum / weightSum;
+  final finalLng = weightedLngSum / weightSum;
+  final weightedEstimate = 1.0 / math.sqrt(weightSum);
+  final reportedAccuracy = math.min(minUsableAcc, weightedEstimate);
+
+  return AveragedFix(
+    lat: finalLat,
+    lng: finalLng,
+    accuracyM: reportedAccuracy,
+    usedSamples: usable.length,
+    totalSamples: fixes.length,
+    isMocked: anyMocked,
+  );
+}
 
 /// Result of snapping a point to a polyline.
 class PolylineSnapResult {
@@ -22,6 +189,13 @@ class PolylineSnapResult {
 /// Pure Dart geographic utilities for Campus Navigator.
 class GeoUtils {
   GeoUtils._();
+
+  static AveragedFix? averageGpsFixes(
+    List<Fix> fixes, {
+    DateTime? now,
+    Duration maxAge = kMaxFixAge,
+  }) =>
+      averageFixes(fixes, now: now, maxAge: maxAge);
 
   static const double _earthRadiusMeters = 6371000.0;
 

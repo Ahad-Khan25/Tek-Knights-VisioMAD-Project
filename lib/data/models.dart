@@ -1,10 +1,213 @@
 import 'package:latlong2/latlong.dart';
+import '../core/constants.dart';
 
 enum LoadState { loading, ready, empty, error }
 
 enum UserRole { user, admin }
 
 enum AuthStatus { unknown, signedOut, signedIn }
+
+enum CaptureSource {
+  gps,
+  mapsLink,
+  coordinates,
+  mapPin,
+  plusCode;
+
+  String toDbString() {
+    switch (this) {
+      case CaptureSource.gps:
+        return 'gps';
+      case CaptureSource.mapsLink:
+        return 'maps_link';
+      case CaptureSource.coordinates:
+        return 'coordinates';
+      case CaptureSource.mapPin:
+        return 'map_pin';
+      case CaptureSource.plusCode:
+        return 'plus_code';
+    }
+  }
+
+  static CaptureSource fromDbString(String? value) {
+    switch (value) {
+      case 'gps':
+        return CaptureSource.gps;
+      case 'maps_link':
+        return CaptureSource.mapsLink;
+      case 'coordinates':
+        return CaptureSource.coordinates;
+      case 'plus_code':
+        return CaptureSource.plusCode;
+      case 'map_pin':
+      default:
+        return CaptureSource.mapPin;
+    }
+  }
+}
+
+enum CaptureStatus {
+  idle,
+  needsPermission,
+  servicesOff,
+  acquiring,
+  ready,
+  resolving,
+  error,
+}
+
+enum LocPermission {
+  granted,
+  denied,
+  deniedForever,
+  reducedAccuracy,
+  servicesOff,
+  unknown,
+}
+
+class CapturedPoint {
+  final double lat;
+  final double lng;
+  final double? accuracyM;
+  final CaptureSource source;
+  final int samples;
+  final String? suggestedName;
+  final List<String> warnings;
+
+  const CapturedPoint({
+    required this.lat,
+    required this.lng,
+    this.accuracyM,
+    required this.source,
+    this.samples = 1,
+    this.suggestedName,
+    this.warnings = const <String>[],
+  });
+
+  LatLng get latLng => LatLng(lat, lng);
+
+  bool get verifiedOnSite =>
+      source == CaptureSource.gps && (accuracyM ?? 999.0) <= kGoodAccuracyM;
+
+  CapturedPoint copyWith({
+    double? lat,
+    double? lng,
+    double? accuracyM,
+    CaptureSource? source,
+    int? samples,
+    String? suggestedName,
+    List<String>? warnings,
+  }) {
+    return CapturedPoint(
+      lat: lat ?? this.lat,
+      lng: lng ?? this.lng,
+      accuracyM: accuracyM ?? this.accuracyM,
+      source: source ?? this.source,
+      samples: samples ?? this.samples,
+      suggestedName: suggestedName ?? this.suggestedName,
+      warnings: warnings ?? this.warnings,
+    );
+  }
+}
+
+class PendingCapture {
+  final String id;
+  final String universityId;
+  final String name;
+  final String sectionId;
+  final String? building;
+  final String? floor;
+  final String? roomNumber;
+  final String? description;
+  final List<String> keywords;
+  final double lat;
+  final double lng;
+  final double? accuracyM;
+  final String captureSource;
+  final DateTime capturedAt;
+  final String? lastError;
+
+  const PendingCapture({
+    required this.id,
+    this.universityId = 'uni-fast-isb',
+    required this.name,
+    required this.sectionId,
+    this.building,
+    this.floor,
+    this.roomNumber,
+    this.description,
+    this.keywords = const <String>[],
+    required this.lat,
+    required this.lng,
+    this.accuracyM,
+    required this.captureSource,
+    required this.capturedAt,
+    this.lastError,
+  });
+
+  PendingCapture copyWith({String? lastError}) {
+    return PendingCapture(
+      id: id,
+      universityId: universityId,
+      name: name,
+      sectionId: sectionId,
+      building: building,
+      floor: floor,
+      roomNumber: roomNumber,
+      description: description,
+      keywords: keywords,
+      lat: lat,
+      lng: lng,
+      accuracyM: accuracyM,
+      captureSource: captureSource,
+      capturedAt: capturedAt,
+      lastError: lastError,
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'id': id,
+        'university_id': universityId,
+        'name': name,
+        'section_id': sectionId,
+        'building': building,
+        'floor': floor,
+        'room_number': roomNumber,
+        'description': description,
+        'keywords': keywords,
+        'lat': lat,
+        'lng': lng,
+        'accuracy_m': accuracyM,
+        'capture_source': captureSource,
+        'captured_at': capturedAt.toIso8601String(),
+        'last_error': lastError,
+      };
+
+  factory PendingCapture.fromJson(Map<String, dynamic> json) {
+    final rawKw = json['keywords'];
+    return PendingCapture(
+      id: (json['id'] ?? '').toString(),
+      universityId:
+          (json['university_id'] ?? 'uni-fast-isb').toString(),
+      name: (json['name'] ?? '').toString(),
+      sectionId: (json['section_id'] ?? '').toString(),
+      building: json['building'] as String?,
+      floor: json['floor'] as String?,
+      roomNumber: json['room_number'] as String?,
+      description: json['description'] as String?,
+      keywords: rawKw is List
+          ? rawKw.map((e) => e.toString()).toList()
+          : const <String>[],
+      lat: (json['lat'] as num?)?.toDouble() ?? 0.0,
+      lng: (json['lng'] as num?)?.toDouble() ?? 0.0,
+      accuracyM: (json['accuracy_m'] as num?)?.toDouble(),
+      captureSource: (json['capture_source'] ?? 'gps').toString(),
+      capturedAt: DateTime.tryParse((json['captured_at'] ?? '').toString()) ??
+          DateTime.now(),
+      lastError: json['last_error'] as String?,
+    );
+  }
+}
 
 class University {
   final String id;
@@ -103,10 +306,8 @@ class AppUser {
 
   factory AppUser.fromJson(Map<String, dynamic> json) {
     final roleStr = (json['role'] as String?)?.toLowerCase() ?? 'user';
-    String uniName = (json['university_name'] ??
-            json['universityName'] ??
-            '')
-        .toString();
+    String uniName =
+        (json['university_name'] ?? json['universityName'] ?? '').toString();
     if (uniName.isEmpty && json['universities'] is Map) {
       uniName = ((json['universities'] as Map)['name'] ?? '').toString();
     }
@@ -120,10 +321,9 @@ class AppUser {
           .toString(),
       role: roleStr == 'admin' ? UserRole.admin : UserRole.user,
       avatarUrl: json['avatar_url'] as String? ?? json['avatarUrl'] as String?,
-      universityId: (json['university_id'] ??
-              json['universityId'] ??
-              'uni-fast-isb')
-          .toString(),
+      universityId:
+          (json['university_id'] ?? json['universityId'] ?? 'uni-fast-isb')
+              .toString(),
       universityName: uniName,
     );
   }
@@ -194,10 +394,9 @@ class Section {
           (json['location_count'] as num?)?.toInt() ??
           (json['locationCount'] as num?)?.toInt() ??
           0,
-      universityId: (json['university_id'] ??
-              json['universityId'] ??
-              'uni-fast-isb')
-          .toString(),
+      universityId:
+          (json['university_id'] ?? json['universityId'] ?? 'uni-fast-isb')
+              .toString(),
     );
   }
 }
@@ -218,6 +417,12 @@ class Location {
   final bool hasRoute;
   final String universityId;
 
+  // Backward-compatible additions for "Capture Location"
+  final double? accuracyM;
+  final String?
+      captureSource; // 'gps' | 'maps_link' | 'coordinates' | 'map_pin' | 'plus_code' | 'import'
+  final DateTime? capturedAt;
+
   const Location({
     required this.id,
     required this.sectionId,
@@ -233,9 +438,15 @@ class Location {
     required this.lng,
     this.hasRoute = false,
     this.universityId = 'uni-fast-isb',
+    this.accuracyM,
+    this.captureSource,
+    this.capturedAt,
   });
 
   LatLng get latLng => LatLng(lat, lng);
+
+  bool get verifiedOnSite =>
+      captureSource == 'gps' && (accuracyM ?? 999.0) <= kGoodAccuracyM;
 
   Location copyWith({
     String? id,
@@ -252,6 +463,9 @@ class Location {
     double? lng,
     bool? hasRoute,
     String? universityId,
+    double? accuracyM,
+    String? captureSource,
+    DateTime? capturedAt,
   }) {
     return Location(
       id: id ?? this.id,
@@ -268,6 +482,9 @@ class Location {
       lng: lng ?? this.lng,
       hasRoute: hasRoute ?? this.hasRoute,
       universityId: universityId ?? this.universityId,
+      accuracyM: accuracyM ?? this.accuracyM,
+      captureSource: captureSource ?? this.captureSource,
+      capturedAt: capturedAt ?? this.capturedAt,
     );
   }
 
@@ -286,6 +503,9 @@ class Location {
         'lng': lng,
         'has_route': hasRoute,
         'university_id': universityId,
+        'accuracy_m': accuracyM,
+        'capture_source': captureSource,
+        'captured_at': capturedAt?.toIso8601String(),
       };
 
   factory Location.fromJson(
@@ -318,10 +538,11 @@ class Location {
       }
     }
 
+    final rawCapAt = json['captured_at'] ?? json['capturedAt'];
+
     return Location(
       id: (json['id'] ?? '').toString(),
-      sectionId:
-          (json['section_id'] ?? json['sectionId'] ?? '').toString(),
+      sectionId: (json['section_id'] ?? json['sectionId'] ?? '').toString(),
       sectionName: secName,
       name: (json['name'] ?? '').toString(),
       building: json['building'] as String?,
@@ -334,10 +555,15 @@ class Location {
       lat: (json['lat'] as num?)?.toDouble() ?? 0.0,
       lng: (json['lng'] as num?)?.toDouble() ?? 0.0,
       hasRoute: routeFlag,
-      universityId: (json['university_id'] ??
-              json['universityId'] ??
-              'uni-fast-isb')
-          .toString(),
+      universityId:
+          (json['university_id'] ?? json['universityId'] ?? 'uni-fast-isb')
+              .toString(),
+      accuracyM: (json['accuracy_m'] as num?)?.toDouble() ??
+          (json['accuracyM'] as num?)?.toDouble(),
+      captureSource: json['capture_source'] as String? ??
+          json['captureSource'] as String?,
+      capturedAt:
+          rawCapAt != null ? DateTime.tryParse(rawCapAt.toString()) : null,
     );
   }
 }
@@ -443,21 +669,18 @@ class RouteInfo {
 
     return RouteInfo(
       id: (json['id'] ?? '').toString(),
-      locationId:
-          (json['location_id'] ?? json['locationId'] ?? '').toString(),
-      originLabel: (json['origin_label'] ??
-              json['originLabel'] ??
-              'Main Campus Gate')
-          .toString(),
+      locationId: (json['location_id'] ?? json['locationId'] ?? '').toString(),
+      originLabel:
+          (json['origin_label'] ?? json['originLabel'] ?? 'Main Campus Gate')
+              .toString(),
       waypoints: parsedWps,
       distanceMeters: (json['distance_m'] as num?)?.toDouble() ??
           (json['distanceMeters'] as num?)?.toDouble() ??
           0.0,
       method: (json['method'] ?? 'manual').toString(),
-      universityId: (json['university_id'] ??
-              json['universityId'] ??
-              'uni-fast-isb')
-          .toString(),
+      universityId:
+          (json['university_id'] ?? json['universityId'] ?? 'uni-fast-isb')
+              .toString(),
     );
   }
 }
@@ -673,12 +896,10 @@ class SupportThread {
     return SupportThread(
       id: (json['id'] ?? '').toString(),
       userId: (json['user_id'] ?? json['userId'] ?? '').toString(),
-      userName:
-          (json['user_name'] ?? json['userName'] ?? 'Student').toString(),
+      userName: (json['user_name'] ?? json['userName'] ?? 'Student').toString(),
       subject: (json['subject'] ?? '').toString(),
-      status: statusStr == 'resolved'
-          ? ThreadStatus.resolved
-          : ThreadStatus.open,
+      status:
+          statusStr == 'resolved' ? ThreadStatus.resolved : ThreadStatus.open,
       lastMessageAt: DateTime.tryParse(
                 (json['last_message_at'] ?? json['lastMessageAt'] ?? '')
                     .toString(),
@@ -691,10 +912,9 @@ class SupportThread {
       lastPreview: lastPreviewOverride ??
           (json['last_preview'] as String?) ??
           (json['lastPreview'] as String?),
-      universityId: (json['university_id'] ??
-              json['universityId'] ??
-              'uni-fast-isb')
-          .toString(),
+      universityId:
+          (json['university_id'] ?? json['universityId'] ?? 'uni-fast-isb')
+              .toString(),
     );
   }
 }

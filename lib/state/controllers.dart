@@ -11,6 +11,7 @@ import '../data/local_cache.dart';
 import '../data/models.dart';
 
 export '../data/models.dart';
+export 'location_capture_controller.dart';
 
 SupabaseClient? _trySupabase() {
   try {

@@ -106,6 +106,7 @@ class FakeSeedData {
           lat: _cLat + 0.0008,
           lng: _cLng + 0.0006,
           hasRoute: true,
+          captureSource: 'import',
         ),
         Location(
           id: 'loc-lr-204',
@@ -127,6 +128,7 @@ class FakeSeedData {
           lat: _cLat + 0.0011,
           lng: _cLng + 0.0009,
           hasRoute: true,
+          captureSource: 'import',
         ),
         Location(
           id: 'loc-lr-b102',
@@ -147,6 +149,7 @@ class FakeSeedData {
           lat: _cLat + 0.0005,
           lng: _cLng + 0.0015,
           hasRoute: true,
+          captureSource: 'import',
         ),
 
         // 2. Examination Halls
@@ -170,6 +173,7 @@ class FakeSeedData {
           lat: _cLat - 0.0009,
           lng: _cLng + 0.0012,
           hasRoute: true,
+          captureSource: 'import',
         ),
         Location(
           id: 'loc-eh-north',
@@ -190,6 +194,7 @@ class FakeSeedData {
           lat: _cLat - 0.0012,
           lng: _cLng + 0.0015,
           hasRoute: true,
+          captureSource: 'import',
         ),
         Location(
           id: 'loc-eh-cbt',
@@ -210,6 +215,7 @@ class FakeSeedData {
           lat: _cLat - 0.0006,
           lng: _cLng - 0.0010,
           hasRoute: true,
+          captureSource: 'import',
         ),
 
         // 3. Teachers' Offices
@@ -233,6 +239,7 @@ class FakeSeedData {
           lat: _cLat + 0.0014,
           lng: _cLng - 0.0007,
           hasRoute: true,
+          captureSource: 'import',
         ),
         Location(
           id: 'loc-to-ai-faculty',
@@ -254,6 +261,7 @@ class FakeSeedData {
           lat: _cLat + 0.0017,
           lng: _cLng - 0.0009,
           hasRoute: true,
+          captureSource: 'import',
         ),
         Location(
           id: 'loc-to-ee-faculty',
@@ -274,6 +282,7 @@ class FakeSeedData {
           lat: _cLat + 0.0009,
           lng: _cLng + 0.0018,
           hasRoute: true,
+          captureSource: 'import',
         ),
 
         // 4. Labs
@@ -298,6 +307,7 @@ class FakeSeedData {
           lat: _cLat - 0.0004,
           lng: _cLng - 0.0013,
           hasRoute: true,
+          captureSource: 'import',
         ),
         Location(
           id: 'loc-lab-mobile',
@@ -318,6 +328,7 @@ class FakeSeedData {
           lat: _cLat - 0.0007,
           lng: _cLng - 0.0015,
           hasRoute: true,
+          captureSource: 'import',
         ),
         Location(
           id: 'loc-lab-circuits',
@@ -338,6 +349,7 @@ class FakeSeedData {
           lat: _cLat + 0.0003,
           lng: _cLng + 0.0019,
           hasRoute: true,
+          captureSource: 'import',
         ),
 
         // 5. Facilities
@@ -362,6 +374,7 @@ class FakeSeedData {
           lat: _cLat + 0.0004,
           lng: _cLng - 0.0016,
           hasRoute: true,
+          captureSource: 'import',
         ),
         Location(
           id: 'loc-fac-cafeteria',
@@ -384,6 +397,7 @@ class FakeSeedData {
           lat: _cLat - 0.0014,
           lng: _cLng - 0.0004,
           hasRoute: true,
+          captureSource: 'import',
         ),
         Location(
           id: 'loc-fac-medical',
@@ -406,6 +420,7 @@ class FakeSeedData {
           lat: _cLat - 0.0003,
           lng: _cLng + 0.0003,
           hasRoute: true,
+          captureSource: 'import',
         ),
       ];
 

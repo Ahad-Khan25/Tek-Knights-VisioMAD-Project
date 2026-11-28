@@ -10,6 +10,34 @@ class LocalCache {
   static const String _kSectionsKey = 'campus_nav_cached_sections_v1';
   static const String _kLocationsKey = 'campus_nav_cached_locations_v1';
   static const String _kRoutesKey = 'campus_nav_cached_routes_v1';
+  static const String _kOutboxKey = 'campus_nav_pending_captures_outbox_v1';
+
+  static Future<void> savePendingCaptures(List<PendingCapture> list) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (list.isEmpty) {
+        await prefs.remove(_kOutboxKey);
+      } else {
+        final encoded = jsonEncode(list.map((p) => p.toJson()).toList());
+        await prefs.setString(_kOutboxKey, encoded);
+      }
+    } catch (_) {}
+  }
+
+  static Future<List<PendingCapture>> loadPendingCaptures() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_kOutboxKey);
+      if (raw == null || raw.isEmpty) return const <PendingCapture>[];
+      final decoded = jsonDecode(raw) as List;
+      return decoded
+          .whereType<Map>()
+          .map((m) => PendingCapture.fromJson(Map<String, dynamic>.from(m)))
+          .toList();
+    } catch (_) {
+      return const <PendingCapture>[];
+    }
+  }
 
   static Future<void> saveProfile(AppUser? user) async {
     try {

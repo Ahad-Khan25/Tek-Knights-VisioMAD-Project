@@ -10,8 +10,10 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   try {
+    // ignore: deprecated_member_use
     await Supabase.initialize(
       url: kSupabaseUrl,
+      // ignore: deprecated_member_use
       anonKey: kSupabaseAnonKey,
     );
   } catch (e) {
@@ -39,6 +41,7 @@ class _CampusNavigatorBootstrapState extends State<CampusNavigatorBootstrap> {
   late final AuthController _authController;
   late final SupportController _supportController;
   late final NavigatorChatController _navigatorChatController;
+  late final LocationCaptureController _locationCaptureController;
 
   @override
   void initState() {
@@ -64,6 +67,12 @@ class _CampusNavigatorBootstrapState extends State<CampusNavigatorBootstrap> {
       _authController,
       _supportController,
     );
+    _locationCaptureController = LocationCaptureController(
+      locationsController: _locationsController,
+      sectionsController: _sectionsController,
+      routesController: _routesController,
+      authController: _authController,
+    );
   }
 
   void _syncActiveUniversityAndAuth() {
@@ -72,10 +81,14 @@ class _CampusNavigatorBootstrapState extends State<CampusNavigatorBootstrap> {
     _locationsController.setActiveUniversity(uniId);
     _routesController.setActiveUniversity(uniId);
     _supportController.onAuthUpdated();
+    if (_authController.status == AuthStatus.signedOut) {
+      _locationCaptureController.clearOutbox();
+    }
   }
 
   @override
   void dispose() {
+    _locationCaptureController.dispose();
     _navigatorChatController.dispose();
     _supportController.dispose();
     _navigationController.dispose();
@@ -108,6 +121,9 @@ class _CampusNavigatorBootstrapState extends State<CampusNavigatorBootstrap> {
         ),
         ChangeNotifierProvider<NavigatorChatController>.value(
           value: _navigatorChatController,
+        ),
+        ChangeNotifierProvider<LocationCaptureController>.value(
+          value: _locationCaptureController,
         ),
       ],
       child: const AppRoot(),

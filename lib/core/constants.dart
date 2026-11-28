@@ -1,3 +1,11 @@
+/// Accuracy and Location Capture constants (shared across contract and UI).
+const double kGoodAccuracyM = 15.0;
+const double kMaxAcceptableAccuracyM = 50.0;
+const double kCampusWarnRadiusM = 3000.0;
+const double kDuplicateRadiusM = 15.0;
+const Duration kCaptureWindow = Duration(seconds: 10);
+const Duration kMaxFixAge = Duration(seconds: 10);
+
 /// Standard terminology and default constants shared across UI and logic.
 class AppTerms {
   AppTerms._();
@@ -17,6 +25,9 @@ class AppTerms {
   static const String askNavigator = 'Ask Navigator';
   static const String messages = 'Messages';
   static const String contactAdmin = 'Contact Admin';
+  static const String captureLocation = 'Capture Location';
+  static const String onSiteVerified = 'On-site verified';
+  static const String imported = 'Imported';
 
   static const List<String> defaultSections = <String>[
     'Lecture Rooms',
@@ -28,9 +39,10 @@ class AppTerms {
 
   static const List<String> suggestedQuestions = <String>[
     'How do I navigate to a lecture room?',
+    'How do I add a location from a Google Maps link?',
+    'How does on-site GPS Location Capture work?',
     'How does Simulation mode work?',
     'How do I choose a different Starting point?',
-    'How does an Admin record a route?',
     'What if I cannot find my room or teacher?',
   ];
 }
