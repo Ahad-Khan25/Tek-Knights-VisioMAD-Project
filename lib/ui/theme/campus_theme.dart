@@ -187,10 +187,10 @@ class CampusColors {
   static List<BoxShadow> cardShadow({bool isDark = false}) => <BoxShadow>[
         BoxShadow(
           color: isDark
-              ? const Color(0x40000000)
-              : const Color(0x1A2E294E),
-          blurRadius: 24,
-          offset: const Offset(0, 8),
+              ? const Color(0x38000000)
+              : const Color(0x122E294E),
+          blurRadius: 20,
+          offset: const Offset(0, 6),
         ),
       ];
 }
@@ -263,10 +263,33 @@ class CampusTheme {
       outline: CampusColors.lightOutline,
     );
 
+    final textTheme = _buildTextTheme(
+      primary: CampusColors.spaceIndigo,
+      muted: CampusColors.blueSlate,
+    );
+
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: CampusColors.lightSurface,
+      textTheme: textTheme,
+      appBarTheme: AppBarTheme(
+        backgroundColor: CampusColors.lightSurface,
+        foregroundColor: CampusColors.spaceIndigo,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: true,
+        titleTextStyle: textTheme.titleMedium?.copyWith(
+          fontSize: 17.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.25,
+          color: CampusColors.spaceIndigo,
+        ),
+        iconTheme: const IconThemeData(
+          color: CampusColors.spaceIndigo,
+          size: 22,
+        ),
+      ),
       cardTheme: CardThemeData(
         color: CampusColors.lightSurfaceCard,
         elevation: 0,
@@ -275,39 +298,141 @@ class CampusTheme {
         ),
         margin: EdgeInsets.zero,
       ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: CampusColors.lightSurfaceCard,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 14,
-        ),
-        border: OutlineInputBorder(
+      dividerTheme: DividerThemeData(
+        color: CampusColors.paleOak.withValues(alpha: 0.45),
+        thickness: 1,
+        space: 1,
+      ),
+      listTileTheme: ListTileThemeData(
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: CampusColors.lightOutline),
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: CampusColors.lightOutline),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        titleTextStyle: textTheme.titleMedium,
+        subtitleTextStyle: textTheme.bodySmall,
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: const Color(0xFFF2ECF9),
+        selectedColor: CampusColors.amethyst,
+        side: BorderSide(
+          color: CampusColors.paleOak.withValues(alpha: 0.55),
         ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(
-            color: CampusColors.amethyst,
-            width: 2,
-          ),
+        shape: const StadiumBorder(),
+        labelStyle: const TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.1,
+          color: CampusColors.spaceIndigo,
         ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(
-            color: CampusColors.error,
-            width: 2,
+        secondaryLabelStyle: const TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.1,
+          color: Colors.white,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          minimumSize: const Size(double.infinity, 52),
+          elevation: 0,
+          backgroundColor: CampusColors.amethyst,
+          foregroundColor: Colors.white,
+          shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          textStyle: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.1,
           ),
         ),
       ),
-      textTheme: _buildTextTheme(
-        primary: CampusColors.spaceIndigo,
-        muted: CampusColors.blueSlate,
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(88, 48),
+          elevation: 0,
+          shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          textStyle: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.1,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(88, 48),
+          foregroundColor: CampusColors.spaceIndigo,
+          side: BorderSide(
+            color: CampusColors.paleOak.withValues(alpha: 0.85),
+            width: 1.2,
+          ),
+          shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          textStyle: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.1,
+          ),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: const Color(0xFFF4F1F8),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 15,
+        ),
+        hintStyle: const TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w400,
+          color: CampusColors.lavenderGrey,
+          letterSpacing: -0.05,
+        ),
+        labelStyle: const TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+          color: CampusColors.blueSlate,
+          letterSpacing: -0.05,
+        ),
+        prefixIconColor: CampusColors.blueSlate,
+        suffixIconColor: CampusColors.blueSlate,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(
+            color: Color(0xFFE5DFEE),
+            width: 1.0,
+          ),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(
+            color: Color(0xFFE5DFEE),
+            width: 1.0,
+          ),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(
+            color: CampusColors.amethyst,
+            width: 1.6,
+          ),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(
+            color: CampusColors.error,
+            width: 1.5,
+          ),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(
+            color: CampusColors.error,
+            width: 1.8,
+          ),
+        ),
       ),
     );
   }
@@ -326,10 +451,33 @@ class CampusTheme {
       outline: CampusColors.darkOutline,
     );
 
+    final textTheme = _buildTextTheme(
+      primary: CampusColors.darkOnSurface,
+      muted: CampusColors.darkOnSurfaceMuted,
+    );
+
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: CampusColors.darkSurface,
+      textTheme: textTheme,
+      appBarTheme: AppBarTheme(
+        backgroundColor: CampusColors.darkSurface,
+        foregroundColor: CampusColors.darkOnSurface,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: true,
+        titleTextStyle: textTheme.titleMedium?.copyWith(
+          fontSize: 17.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.25,
+          color: CampusColors.darkOnSurface,
+        ),
+        iconTheme: const IconThemeData(
+          color: CampusColors.darkOnSurface,
+          size: 22,
+        ),
+      ),
       cardTheme: CardThemeData(
         color: CampusColors.darkSurfaceCard,
         elevation: 0,
@@ -338,39 +486,141 @@ class CampusTheme {
         ),
         margin: EdgeInsets.zero,
       ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: CampusColors.darkSurfaceCard,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 14,
-        ),
-        border: OutlineInputBorder(
+      dividerTheme: DividerThemeData(
+        color: CampusColors.darkOutline.withValues(alpha: 0.45),
+        thickness: 1,
+        space: 1,
+      ),
+      listTileTheme: ListTileThemeData(
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: CampusColors.darkOutline),
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: CampusColors.darkOutline),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        titleTextStyle: textTheme.titleMedium,
+        subtitleTextStyle: textTheme.bodySmall,
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: CampusColors.darkSurfaceCard,
+        selectedColor: CampusColors.amethyst,
+        side: BorderSide(
+          color: CampusColors.darkOutline.withValues(alpha: 0.65),
         ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(
-            color: CampusColors.lilac,
-            width: 2,
-          ),
+        shape: const StadiumBorder(),
+        labelStyle: const TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.1,
+          color: CampusColors.darkOnSurface,
         ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(
-            color: CampusColors.error,
-            width: 2,
+        secondaryLabelStyle: const TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.1,
+          color: Colors.white,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          minimumSize: const Size(double.infinity, 52),
+          elevation: 0,
+          backgroundColor: CampusColors.amethyst,
+          foregroundColor: Colors.white,
+          shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          textStyle: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.1,
           ),
         ),
       ),
-      textTheme: _buildTextTheme(
-        primary: CampusColors.darkOnSurface,
-        muted: CampusColors.darkOnSurfaceMuted,
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(88, 48),
+          elevation: 0,
+          shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          textStyle: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.1,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(88, 48),
+          foregroundColor: CampusColors.darkOnSurface,
+          side: const BorderSide(
+            color: CampusColors.darkOutline,
+            width: 1.2,
+          ),
+          shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          textStyle: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.1,
+          ),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: const Color(0xFF231F3D),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 15,
+        ),
+        hintStyle: TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w400,
+          color: CampusColors.darkOnSurfaceMuted.withValues(alpha: 0.65),
+          letterSpacing: -0.05,
+        ),
+        labelStyle: const TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+          color: CampusColors.darkOnSurfaceMuted,
+          letterSpacing: -0.05,
+        ),
+        prefixIconColor: CampusColors.darkOnSurfaceMuted,
+        suffixIconColor: CampusColors.darkOnSurfaceMuted,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(
+            color: CampusColors.darkOutline,
+            width: 1.0,
+          ),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(
+            color: CampusColors.darkOutline,
+            width: 1.0,
+          ),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(
+            color: CampusColors.lilac,
+            width: 1.6,
+          ),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(
+            color: CampusColors.error,
+            width: 1.5,
+          ),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(
+            color: CampusColors.error,
+            width: 1.8,
+          ),
+        ),
       ),
     );
   }
@@ -381,36 +631,108 @@ class CampusTheme {
   }) {
     return TextTheme(
       displayLarge: TextStyle(
-        fontSize: 28,
+        fontSize: 24,
         fontWeight: FontWeight.w700,
-        height: 36 / 28,
+        height: 1.25,
+        letterSpacing: -0.4,
+        color: primary,
+      ),
+      displayMedium: TextStyle(
+        fontSize: 22,
+        fontWeight: FontWeight.w700,
+        height: 1.25,
+        letterSpacing: -0.35,
+        color: primary,
+      ),
+      displaySmall: TextStyle(
+        fontSize: 20,
+        fontWeight: FontWeight.w700,
+        height: 1.28,
         letterSpacing: -0.3,
         color: primary,
       ),
-      titleLarge: TextStyle(
+      headlineLarge: TextStyle(
         fontSize: 20,
-        fontWeight: FontWeight.w600,
-        height: 28 / 20,
-        letterSpacing: -0.1,
+        fontWeight: FontWeight.w700,
+        height: 1.28,
+        letterSpacing: -0.3,
+        color: primary,
+      ),
+      headlineMedium: TextStyle(
+        fontSize: 18,
+        fontWeight: FontWeight.w700,
+        height: 1.3,
+        letterSpacing: -0.25,
+        color: primary,
+      ),
+      headlineSmall: TextStyle(
+        fontSize: 16.5,
+        fontWeight: FontWeight.w700,
+        height: 1.32,
+        letterSpacing: -0.2,
+        color: primary,
+      ),
+      titleLarge: TextStyle(
+        fontSize: 17.5,
+        fontWeight: FontWeight.w700,
+        height: 1.32,
+        letterSpacing: -0.25,
         color: primary,
       ),
       titleMedium: TextStyle(
-        fontSize: 16,
+        fontSize: 15,
         fontWeight: FontWeight.w600,
-        height: 24 / 16,
+        height: 1.38,
+        letterSpacing: -0.15,
+        color: primary,
+      ),
+      titleSmall: TextStyle(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w600,
+        height: 1.38,
+        letterSpacing: -0.1,
+        color: primary,
+      ),
+      bodyLarge: TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w400,
+        height: 1.45,
+        letterSpacing: -0.05,
         color: primary,
       ),
       bodyMedium: TextStyle(
-        fontSize: 14,
+        fontSize: 13.5,
         fontWeight: FontWeight.w400,
-        height: 21 / 14,
+        height: 1.45,
+        letterSpacing: -0.05,
         color: primary,
       ),
       bodySmall: TextStyle(
         fontSize: 12,
         fontWeight: FontWeight.w500,
-        height: 16 / 12,
-        letterSpacing: 0.2,
+        height: 1.38,
+        letterSpacing: 0.0,
+        color: muted,
+      ),
+      labelLarge: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        height: 1.25,
+        letterSpacing: -0.05,
+        color: primary,
+      ),
+      labelMedium: TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w600,
+        height: 1.25,
+        letterSpacing: 0.0,
+        color: muted,
+      ),
+      labelSmall: TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        height: 1.2,
+        letterSpacing: 0.1,
         color: muted,
       ),
     );
