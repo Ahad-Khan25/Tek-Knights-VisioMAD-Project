@@ -4,8 +4,16 @@ import 'package:provider/provider.dart';
 import '../core/constants.dart';
 import '../state/controllers.dart';
 import 'intro/intro_screen.dart';
+import 'screens/admin_screens.dart';
+import 'screens/auth_screens.dart';
+import 'screens/user_screens.dart';
+import 'theme/campus_theme.dart';
 
-/// Phase 0 placeholder AppRoot for Teammate 1 (`lib/ui/app_root.dart`).
+/// Root application widget integrating the Campus Navigator Stitch UI Kit:
+/// - Amethyst (#9055A2) & Space Indigo (#2E294E) Material 3 Light & Dark themes
+/// - Roman Urdu (`EN` / `UR`) & Dark Mode live toggles (`UiPreferencesController`)
+/// - Intro Splash (`01_intro_splash`) -> Auth Gate (`02_welcome`..`05_reset_password`)
+///   -> Role-based User (`06_user_home`..`16_profile_user`) or Admin (`17_admin_dashboard`..`28_admin_profile`) shells.
 class AppRoot extends StatefulWidget {
   const AppRoot({super.key});
 
@@ -18,81 +26,68 @@ class _AppRootState extends State<AppRoot> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: AppTerms.appName,
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorSchemeSeed: const Color(0xFF1565C0),
+    return ChangeNotifierProvider<UiPreferencesController>(
+      create: (_) => UiPreferencesController(),
+      child: Consumer<UiPreferencesController>(
+        builder: (context, prefs, _) {
+          return MaterialApp(
+            title: AppTerms.appName,
+            debugShowCheckedModeBanner: false,
+            theme: CampusTheme.light(),
+            darkTheme: CampusTheme.dark(),
+            themeMode: prefs.isDark ? ThemeMode.dark : ThemeMode.light,
+            home: !_introDone
+                ? IntroScreen(
+                    onFinished: () {
+                      if (mounted) {
+                        setState(() => _introDone = true);
+                      }
+                    },
+                  )
+                : const _RoleRouterShell(),
+          );
+        },
       ),
-      home: !_introDone
-          ? IntroScreen(
-              onFinished: () {
-                if (mounted) {
-                  setState(() => _introDone = true);
-                }
-              },
-            )
-          : const _PhaseZeroHomeShell(),
     );
   }
 }
 
-class _PhaseZeroHomeShell extends StatelessWidget {
-  const _PhaseZeroHomeShell();
+class _RoleRouterShell extends StatelessWidget {
+  const _RoleRouterShell();
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthController>();
-    final sectionsCtrl = context.watch<SectionsController>();
-    final locationsCtrl = context.watch<LocationsController>();
-    final supportCtrl = context.watch<SupportController>();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('${AppTerms.appName} (${auth.currentUniversity.shortName})'),
-        actions: <Widget>[
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+    switch (auth.status) {
+      case AuthStatus.unknown:
+        return Scaffold(
+          body: Container(
+            decoration: const BoxDecoration(
+              gradient: CampusColors.primaryCtaGradient,
+            ),
             child: Center(
-              child: Chip(
-                label: Text(auth.isAdmin ? 'Admin' : 'User'),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  SizedBox(
+                    width: 72,
+                    height: 82,
+                    child: CustomPaint(painter: CampusLogoPainter()),
+                  ),
+                  const SizedBox(height: 18),
+                  const CircularProgressIndicator(color: Colors.white),
+                ],
               ),
             ),
           ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: <Widget>[
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.school),
-              title: Text(auth.currentUniversity.name),
-              subtitle: Text(
-                '${sectionsCtrl.sections.length} ${AppTerms.sections} • '
-                '${locationsCtrl.all.length} ${AppTerms.locations} • '
-                '${supportCtrl.totalUnread} Unread ${AppTerms.messages}',
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            AppTerms.sections,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          ...sectionsCtrl.sections.map(
-            (section) => Card(
-              child: ListTile(
-                title: Text(section.name),
-                subtitle: Text(section.description ?? ''),
-                trailing: Text('${section.locationCount} ${AppTerms.locations}'),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+        );
+      case AuthStatus.signedOut:
+        return const AuthGateScreen();
+      case AuthStatus.signedIn:
+        return auth.isAdmin
+            ? const AdminShellScreen()
+            : const UserShellScreen();
+    }
   }
 }
