@@ -1,11 +1,22 @@
-# Campus Navigator — Multi-University Role-Based Campus Map & RAG Assistant
+# Campus Navigator — Multi-Tenant Map & Hybrid `pgvector` RAG Platform
 
-One Flutter (Material 3) mobile application with **Role-Based Access (`admin` & `user`)**, **Secure Out-of-Band Admin Provisioning** (no self-signup admins), and **Multi-University Tenant Isolation** (`university_id`), built with **Supabase** (Auth, PostgreSQL + `pgvector` + `pg_trgm`, Row-Level Security, Realtime, Edge Functions) and **flutter_map** (OpenStreetMap).
+> Cross-platform **Flutter (Material 3)** + **Supabase** navigation and AI concierge platform featuring **multi-organization tenant isolation (`Row-Level Security`)**, **out-of-band administrator provisioning**, **OpenStreetMap live routing**, **real-time admin-user messaging**, and the **Ask Navigator** hybrid `pgvector` + `pg_trgm` RAG assistant.
 
 ---
 
-## 1. Auth Entry Flow & Secure Admin Provisioning (`003_admin_provisioning.sql`)
+## System Architecture
 
+```mermaid
+flowchart LR
+    App(["Flutter Material 3 App<br/>User & Provisioned Admin Roles"]) --> Auth["Supabase Auth + Google OAuth<br/>+ Out-of-Band Admin Guard"]
+    App --> Map["flutter_map OpenStreetMap<br/>+ Live On-Site GPS Capture"]
+    App --> Chat["Supabase Realtime<br/>Admin <-> User Channels"]
+    App --> Edge["Ask Navigator Edge Function"]
+    Edge --> Hybrid[("PostgreSQL RLS (tenant_id)<br/>pgvector Cosine + pg_trgm Hybrid Search")]
+    Hybrid --> Ans(["Tenant-Scoped Grounded Answer"])
+```
+
+---
 ### Business Rule
 - **Students & Visitors (`User`)**: Anyone can tap **Create account** or **Continue with Google** on the Welcome screen. Public sign-up can **only ever** produce `role = 'user'`. The Sign-Up screen displays a read-only `Account type: User` chip and has zero role selector.
 - **University Focal Persons (`Admin`)**: Admins can **never** self-register.
@@ -76,3 +87,7 @@ dart run tool/security_check.dart
 # Run all unit & widget tests (LocationParser, GeoUtils, Secure Admin Provisioning & Auth UI Overflow Matrix)
 flutter test
 ```
+
+## License
+
+Released under the [MIT License](./LICENSE).
