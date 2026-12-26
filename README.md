@@ -1,18 +1,29 @@
-# Campus Navigator — Multi-University Role-Based Campus Map & RAG Assistant
+# Campus Navigator — Multi-Tenant Map & Hybrid `pgvector` RAG Platform
 
-One Flutter (Material 3) mobile application with **Role-Based Access (`admin` & `user`)**, **Secure Out-of-Band Admin Provisioning** (no self-signup admins), and **Multi-University Tenant Isolation** (`university_id`), built with **Supabase** (Auth, PostgreSQL + `pgvector` + `pg_trgm`, Row-Level Security, Realtime, Edge Functions) and **flutter_map** (OpenStreetMap).
+> Cross-platform **Flutter (Material 3)** + **Supabase** navigation and AI concierge platform featuring **multi-organization tenant isolation (`Row-Level Security`)**, **out-of-band administrator provisioning**, **OpenStreetMap live routing**, **real-time admin-user messaging**, and the **Ask Navigator** hybrid `pgvector` + `pg_trgm` RAG assistant.
 
 ---
 
-## 1. Auth Entry Flow & Secure Admin Provisioning (`003_admin_provisioning.sql`)
+## System Architecture
 
+```mermaid
+flowchart LR
+    App(["Flutter Material 3 App<br/>User & Provisioned Admin Roles"]) --> Auth["Supabase Auth + Google OAuth<br/>+ Out-of-Band Admin Guard"]
+    App --> Map["flutter_map OpenStreetMap<br/>+ Live On-Site GPS Capture"]
+    App --> Chat["Supabase Realtime<br/>Admin <-> User Channels"]
+    App --> Edge["Ask Navigator Edge Function"]
+    Edge --> Hybrid[("PostgreSQL RLS (tenant_id)<br/>pgvector Cosine + pg_trgm Hybrid Search")]
+    Hybrid --> Ans(["Tenant-Scoped Grounded Answer"])
+```
+
+---
 ### Business Rule
 - **Students & Visitors (`User`)**: Anyone can tap **Create account** or **Continue with Google** on the Welcome screen. Public sign-up can **only ever** produce `role = 'user'`. The Sign-Up screen displays a read-only `Account type: User` chip and has zero role selector.
 - **University Focal Persons (`Admin`)**: Admins can **never** self-register.
   1. On the **Welcome** screen, tap **"Want to register your university? Contact our support team"** (`lib/ui/auth/register_university_screen.dart`).
   2. Review the **19-Point Registration Requirements Checklist** (University #1–5, Focal Person #6–9, Authorization #10–12, Mandatory User Agreements #13–15, and After-Approval Onboarding #16–19) and the **University Admin User Agreement & Terms**.
   3. Tap **"Send a request"**, complete the request form, accept Agreements #13, #14, and #15, and email the signed **Authorization Letter on university letterhead** (#10) to our support team at **`raastasupport2026@gmail.com`**.
-  4. After out-of-band verification (see [`docs/ADMIN_ONBOARDING.md`](file:///C:/Users/khana/OneDrive/Desktop/Tek-Knights-VisioMAD-Project/docs/ADMIN_ONBOARDING.md)), support provisions the account via CLI (`tool/provision_admin.dart`) with a 20-character CSPRNG temporary password (`must_change_password = true`, 72-hour expiry) delivered across separate channels.
+  4. After out-of-band verification (see [`docs/ADMIN_ONBOARDING.md`](./docs/ADMIN_ONBOARDING.md)), support provisions the account via CLI (`tool/provision_admin.dart`) with a 20-character CSPRNG temporary password (`must_change_password = true`, 72-hour expiry) delivered across separate channels.
   5. At first login on the **Admin** tab, the focal person is forced to set a new password (`ForcedPasswordChangeScreen` -> RPC `complete_password_change()`) before any Admin screen or DB write (`public.is_admin()`) is unlocked.
 
 ---
@@ -36,9 +47,9 @@ Use these exact values when creating your Google Cloud OAuth Client IDs and conf
 ## 3. Database Setup (`supabase/schema.sql`, `002_location_capture.sql`, `003_admin_provisioning.sql`, `supabase/seed.sql`)
 
 1. Open the **Supabase SQL Editor** for project `fkbdrrojdglxvpzqxuid`.
-2. Run [`supabase/schema.sql`](file:///C:/Users/khana/OneDrive/Desktop/Tek-Knights-VisioMAD-Project/supabase/schema.sql) (includes `002_location_capture.sql` and `003_admin_provisioning.sql`: drops `admin_allowlist`, locks down `profiles` columns, defines `public.is_admin()`, `public.complete_password_change()`, `admin_access_requests`, `admin_provisioning_log`, and restrictive MFA policies).
-3. If upgrading an existing database, run [`supabase/migrations/003_admin_provisioning.sql`](file:///C:/Users/khana/OneDrive/Desktop/Tek-Knights-VisioMAD-Project/supabase/migrations/003_admin_provisioning.sql).
-4. Run [`supabase/seed.sql`](file:///C:/Users/khana/OneDrive/Desktop/Tek-Knights-VisioMAD-Project/supabase/seed.sql) (seeds universities, 5 sections, 15+ locations, and routes; contains **no** admin accounts).
+2. Run [`supabase/schema.sql`](./supabase/schema.sql) (includes `002_location_capture.sql` and `003_admin_provisioning.sql`: drops `admin_allowlist`, locks down `profiles` columns, defines `public.is_admin()`, `public.complete_password_change()`, `admin_access_requests`, `admin_provisioning_log`, and restrictive MFA policies).
+3. If upgrading an existing database, run [`supabase/migrations/003_admin_provisioning.sql`](./supabase/migrations/003_admin_provisioning.sql).
+4. Run [`supabase/seed.sql`](./supabase/seed.sql) (seeds universities, 5 sections, 15+ locations, and routes; contains **no** admin accounts).
 5. Provision your demo admin via the support CLI (using a gitignored `.env.support` with `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`):
    ```powershell
    dart run tool/provision_admin.dart --email <official-email> --name "<Full Name>" --university "FAST-NUCES Islamabad Campus"
@@ -76,3 +87,7 @@ dart run tool/security_check.dart
 # Run all unit & widget tests (LocationParser, GeoUtils, Secure Admin Provisioning & Auth UI Overflow Matrix)
 flutter test
 ```
+
+## License
+
+Released under the [MIT License](./LICENSE).
